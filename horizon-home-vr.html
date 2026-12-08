@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Horizon Home — VR Prototype (WebXR + MediaPipe)</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{width:100%;height:100%;overflow:hidden;background:#070812;font-family:system-ui,Arial,sans-serif;color:#fff}
+  #c{position:fixed;inset:0;width:100%;height:100%;display:block}
+  #ui{position:fixed;inset:0;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between;padding:14px}
+  #top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+  .card{background:rgba(10,10,30,.72);border:1px solid rgba(255,255,255,.22);border-radius:14px;padding:10px 12px;backdrop-filter:blur(6px);max-width:46%}
+  .card h2{font-size:15px;margin-bottom:4px}
+  .card p{font-size:12px;line-height:1.45;opacity:.92}
+  #status{font-size:12px;line-height:1.5}
+  #btns{display:flex;gap:8px;justify-content:center;pointer-events:auto;flex-wrap:wrap}
+  button{pointer-events:auto;border:0;border-radius:999px;padding:12px 16px;font-size:14px;font-weight:700;background:linear-gradient(135deg,#6d5cff,#00d4ff);color:#fff;box-shadow:0 6px 20px rgba(0,0,0,.4)}
+  button:active{transform:scale(.96)}
+  button.alt{background:linear-gradient(135deg,#ff5ca8,#ffb15c)}
+  #video{position:fixed;right:10px;bottom:10px;width:150px;height:200px;object-fit:cover;border-radius:14px;border:2px solid rgba(255,255,255,.5);transform:scaleX(-1);opacity:.9;z-index:5}
+  #hint{text-align:center;font-size:12px;opacity:.85;margin-top:6px;text-shadow:0 2px 6px #000}
+  #overlay{position:fixed;inset:0;background:rgba(4,4,18,.88);display:flex;align-items:center;justify-content:center;padding:20px;z-index:20}
+  #overlay .box{max-width:560px;background:#14142e;border:1px solid #444;border-radius:20px;padding:22px}
+  #overlay h1{font-size:22px;margin-bottom:10px}
+  #overlay p,#overlay li{font-size:14px;line-height:1.55;opacity:.95}
+  #overlay ul{margin:10px 0 14px 18px}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<video id="video" autoplay playsinline muted></video>
+
+<div id="ui">
+  <div id="top">
+    <div class="card">
+      <h2>🏠 Horizon Home • VR Prototype</h2>
+      <p>Стерео-экран для Cardboard / VR Box. Поворачивайте телефон, чтобы смотреть по сторонам.</p>
+      <p id="hint">Смотрите на кристалл 1.5 сек или коснитесь его рукой (щипок)</p>
+    </div>
+    <div class="card"><div id="status">Статус: ожидание камеры…<br>Руки: не найдены<br>Щипок: нет</div></div>
+  </div>
+  <div>
+    <div id="btns">
+      <button id="btnStart">▶ Старт / Разрешить камеру</button>
+      <button id="btnGyro" class="alt">🧭 Калибровка гироскопа</button>
+      <button id="btnReset">↺ Сброс объектов</button>
+    </div>
+    <p id="hint">Поднимите руки перед задней камерой • Указательный + большой палец = щипок / клик</p>
+  </div>
+</div>
+
+<div id="overlay">
+  <div class="box">
+    <h1>Как запустить на Android</h1>
+    <p>Этот файл нужно открыть <b>по HTTPS</b> (например, через GitHub Pages, Netlify Drop или локальный сервер с HTTPS), иначе браузер не даст доступ к камере и гироскопу.</p>
+    <ul>
+      <li>Положите файл на хостинг и откройте ссылку на телефоне в Chrome.</li>
+      <li>Нажмите «Старт» и разрешите камеру.</li>
+      <li>Вставьте телефон в VR Box горизонтально.</li>
+      <li>Поднимите руки перед задней камерой — в сцене появятся виртуальные кисти.</li>
+    </ul>
+    <button id="btnOverlay" style="width:100%">Понятно, открыть сцену</button>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+
+// ---------- Аудио (Web Audio, без файлов) ----------
+let actx;
+function beep(freq=880, dur=0.12, type='sine'){
+  try{
+    actx = actx || new (window.AudioContext||window.webkitAudioContext)();
+    const o=actx.createOscillator(), g=actx.createGain();
+    o.type=type; o.frequency.value=freq;
+    g.gain.setValueAtTime(0.18, actx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, actx.currentTime+dur);
+    o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime+dur);
+  }catch(e){}
+}
+
+// ---------- Сцена (лобби в стиле Horizon Home) ----------
+const canvas=document.getElementById('c');
+const renderer=new THREE.WebGLRenderer({canvas, antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth, innerHeight);
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x1a1446);
+scene.fog=new THREE.Fog(0x1a1446, 6, 18);
+
+const camera=new THREE.PerspectiveCamera(72, 1, 0.05, 100); // aspect задаётся под глаз
+camera.position.set(0,1.6,0);
+
+scene.add(new THREE.HemisphereLight(0xbfd8ff,0x332244,1.2));
+const sun=new THREE.DirectionalLight(0xffffff,1.6); sun.position.set(3,5,4); scene.add(sun);
+const point=new THREE.PointLight(0x8a6cff,18,12); point.position.set(0,3,-2); scene.add(point);
+
+// Пол, стены, потолок-купол
+const floor=new THREE.Mesh(new THREE.CircleGeometry(7,48),
+  new THREE.MeshStandardMaterial({color:0x2a2a55, roughness:.9}));
+floor.rotation.x=-Math.PI/2; scene.add(floor);
+
+const grid=new THREE.PolarGridHelper(7,12,6,48,0x6d5cff,0x22224a); grid.position.y=0.01; scene.add(grid);
+
+const wallMat=new THREE.MeshStandardMaterial({color:0x3b2a7a, roughness:.95, side:THREE.BackSide});
+const dome=new THREE.Mesh(new THREE.SphereGeometry(9,32,16,0,Math.PI*2,0,Math.PI/2), wallMat);
+scene.add(dome);
+
+// Диван / платформа и ТВ-экран для атмосферы лобби
+const sofa=new THREE.Mesh(new THREE.BoxGeometry(2.6,.5,1), new THREE.MeshStandardMaterial({color:0xff5ca8,roughness:.7}));
+sofa.position.set(0,.25,-3.2); scene.add(sofa);
+const sofaBack=sofa.clone(); sofaBack.scale.set(1,1.6,.3); sofaBack.position.set(0,.7,-3.65); scene.add(sofaBack);
+
+const tvScreen=new THREE.Mesh(new THREE.PlaneGeometry(2.4,1.3),
+  new THREE.MeshBasicMaterial({color:0x22d3ee}));
+tvScreen.position.set(0,1.9,-5.5); scene.add(tvScreen);
+const tvFrame=new THREE.Mesh(new THREE.BoxGeometry(2.6,1.5,.08),
+  new THREE.MeshStandardMaterial({color:0x111111}));
+tvFrame.position.set(0,1.9,-5.56); scene.add(tvFrame);
+
+// ---------- Парящие кнопки-меню ----------
+const buttons=[];
+const btnDefs=[
+  {label:'ИГРАТЬ', color:0x6d5cff, pos:[-1.15,1.55,-2.4]},
+  {label:'МИР',    color:0x00d4ff, pos:[0,1.55,-2.4]},
+  {label:'АВАТАР', color:0xff5ca8, pos:[1.15,1.55,-2.4]},
+];
+function makeTextSprite(text){
+  const cv=document.createElement('canvas'); cv.width=512; cv.height=160;
+  const g=cv.getContext('2d');
+  g.fillStyle='rgba(0,0,0,0)'; g.fillRect(0,0,512,160);
+  g.font='bold 62px Arial'; g.textAlign='center'; g.textBaseline='middle';
+  g.fillStyle='#fff'; g.fillText(text,256,80);
+  const tex=new THREE.CanvasTexture(cv);
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true}));
+  sp.scale.set(1.15,.36,1); return sp;
+}
+btnDefs.forEach((d,i)=>{
+  const grp=new THREE.Group();
+  const mesh=new THREE.Mesh(new THREE.BoxGeometry(1.05,.38,.14),
+    new THREE.MeshStandardMaterial({color:d.color, emissive:d.color, emissiveIntensity:.35, roughness:.4}));
+  mesh.userData.baseColor=d.color;
+  const txt=makeTextSprite(d.label); txt.position.z=.09;
+  grp.add(mesh,txt); grp.position.set(...d.pos);
+  grp.userData={mesh, index:i, baseY:d.pos[1]};
+  scene.add(grp); buttons.push(grp);
+});
+
+// ---------- Интерактивные объекты: кубик, мяч, кристаллы ----------
+const cube=new THREE.Mesh(new THREE.BoxGeometry(.32,.32,.32),
+  new THREE.MeshStandardMaterial({color:0xffb020, roughness:.35, metalness:.2}));
+cube.position.set(-.9,.7,-1.5); cube.userData={type:'cube'}; scene.add(cube);
+
+const ball=new THREE.Mesh(new THREE.SphereGeometry(.2,24,24),
+  new THREE.MeshStandardMaterial({color:0x34d399, roughness:.3}));
+ball.position.set(.85,.65,-1.5); ball.userData={type:'ball'}; scene.add(ball);
+
+const crystals=[];
+for(let i=0;i<5;i++){
+  const c=new THREE.Mesh(new THREE.OctahedronGeometry(.13),
+    new THREE.MeshStandardMaterial({color:0xa78bfa, emissive:0x6d5cff, emissiveIntensity:.7}));
+  const a=i/5*Math.PI*2;
+  c.position.set(Math.cos(a)*1.6, 1.1+Math.sin(i)*.2, -1.2+Math.sin(a)*.4);
+  c.userData={type:'crystal', taken:false, baseY:c.position.y};
+  scene.add(c); crystals.push(c);
+}
+
+// ---------- Виртуальные руки (скелет по точкам MediaPipe) ----------
+const handGroups=[];
+const jointGeo=new THREE.SphereGeometry(.016,10,10);
+const jointMat=new THREE.MeshBasicMaterial({color:0x00e5ff});
+const boneMat=new THREE.LineBasicMaterial({color:0xff5ca8});
+const BONES=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+for(let h=0;h<2;h++){
+  const g=new THREE.Group();
+  const joints=[];
+  for(let j=0;j<21;j++){ const s=new THREE.Mesh(jointGeo,jointMat); g.add(s); joints.push(s); }
+  const lines=[];
+  BONES.forEach(([a,b])=>{
+    const geo=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]);
+    const line=new THREE.Line(geo,boneMat); g.add(line); lines.push({line,a,b});
+  });
+  g.userData={joints,lines}; scene.add(g); handGroups.push(g);
+}
+// Индикатор pinch (кулак/курсор на кончике указательного)
+const cursor=new THREE.Mesh(new THREE.SphereGeometry(.035,12,12),
+  new THREE.MeshBasicMaterial({color:0xffeb3b}));
+cursor.visible=false; scene.add(cursor);
+
+// Прицел взгляда
+const gaze=new THREE.Mesh(new THREE.RingGeometry(.03,.045,24),
+  new THREE.MeshBasicMaterial({color:0xffffff, side:THREE.DoubleSide, transparent:true, opacity:.9}));
+gaze.position.z=-1; camera.add(gaze); scene.add(camera);
+let gazeTime=0, gazeTarget=null;
+
+// ---------- Гироскоп (DeviceOrientation) ----------
+let yaw=0, pitch=0, baseYaw=null, basePitch=null;
+let useGyro=false;
+addEventListener('deviceorientation', e=>{
+  if(e.alpha===null) return;
+  // alpha: вокруг вертикали, beta: вперёд/назад, gamma: влево/вправо
+  const a=THREE.MathUtils.degToRad(e.alpha);
+  const b=THREE.MathUtils.degToRad(e.beta||0)-Math.PI/2;
+  if(baseYaw===null && useGyro){ baseYaw=a; basePitch=b; }
+  yaw=(a-(baseYaw??a)); pitch=(b-(basePitch??b));
+  pitch=THREE.MathUtils.clamp(pitch,-1.2,1.2);
+},{passive:true});
+
+document.getElementById('btnGyro').onclick=()=>{ baseYaw=null; basePitch=null; useGyro=true; beep(660,.1); status('Гироскоп: калибровка… посмотрите прямо'); };
+// iOS 13+ требует разрешение
+async function requestGyro(){
+  if(typeof DeviceOrientationEvent!=='undefined' && DeviceOrientationEvent.requestPermission){
+    try{ await DeviceOrientationEvent.requestPermission(); }catch(e){}
+  }
+  useGyro=true;
+}
+
+// ---------- MediaPipe Hands (через CDN, без установки) ----------
+const video=document.getElementById('video');
+const statusEl=document.getElementById('status');
+function status(t){ statusEl.innerHTML=t; }
+
+let handPos=null, pinch=false, pinchCooldown=0;
+
+function dist3(a,b){ return Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z); }
+
+function updateHands(results){
+  const hands=results.multiHandLandmarks||[];
+  status(`Камера: работает<br>Рук найдено: ${hands.length}<br>Щипок: ${pinch?'ДА ✌️':'нет'}<br>Гироскоп: ${useGyro?'вкл':'выкл'}`);
+  // сброс
+  handGroups.forEach(g=>g.visible=false);
+  handPos=null; pinch=false;
+
+  hands.slice(0,2).forEach((lm,hi)=>{
+    const g=handGroups[hi]; g.visible=true;
+    // Отображаем руку перед пользователем: x зеркально, z — глубина
+    const pts=lm.map(p=>new THREE.Vector3((0.5-p.x)*1.4, (0.5-p.y)*1.1+1.2, -0.4-p.z*2));
+    pts.forEach((p,j)=>{ g.userData.joints[j].position.copy(p); });
+    g.userData.lines.forEach(({line,a,b})=>{
+      line.geometry.setFromPoints([pts[a],pts[b]]);
+    });
+    // Щипок: большой палец (4) и указательный (8) близко
+    const d=dist3(lm[4],lm[8]);
+    const isPinch=d<0.045;
+    if(isPinch && hi===0){
+      pinch=true; handPos=pts[8].clone();
+      cursor.position.copy(pts[8]); cursor.visible=true;
+      cursor.material.color.set(isPinch?0x7CFC00:0xffeb3b);
+    }
+    if(hi===0 && !pinch){ cursor.visible=false; }
+  });
+}
+
+async function initHands(){
+  // Загружаем MediaPipe Hands с CDN
+  await new Promise((res,rej)=>{
+    const s=document.createElement('script');
+    s.src='https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js';
+    s.onload=res; s.onerror=rej; document.head.appendChild(s);
+  });
+  const hands=new Hands({locateFile:f=>`https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}`});
+  hands.setOptions({maxNumHands:2, modelComplexity:0, minDetectionConfidence:.5, minTrackingConfidence:.5});
+  hands.onResults(updateHands);
+
+  const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}, audio:false});
+  video.srcObject=stream; await video.play();
+  status('Камера: работает<br>Трекинг рук запущен');
+
+  async function loop(){
+    if(video.readyState>=2) await hands.send({image:video});
+    requestAnimationFrame(loop);
+  }
+  loop();
+}
+
+// ---------- Взаимодействие ----------
+const raycaster=new THREE.Raycaster();
+function collect(crystal){
+  if(crystal.userData.taken) return;
+  crystal.userData.taken=true; beep(1320,.18,'sine');
+  crystal.visible=false;
+  status('Кристалл собран! ✨ &nbsp;Собрано: '+crystals.filter(c=>c.userData.taken).length+'/5');
+}
+function pressButton(grp){
+  const m=grp.userData.mesh;
+  m.material.color.set(0xffffff); m.material.emissive.set(0xffffff);
+  beep(990,.15,'triangle');
+  setTimeout(()=>{ m.material.color.set(m.userData.baseColor); m.material.emissive.set(m.userData.baseColor); },450);
+  const names=['ИГРАТЬ ▶','МИР 🌍','АВАТАР 🙂'];
+  status('Нажата кнопка: <b>'+names[grp.userData.index]+'</b> — прототип: действие-заглушка');
+}
+
+onresize=()=>{
+  renderer.setSize(innerWidth,innerHeight);
+};
+onresize();
+
+// Кнопки UI
+document.getElementById('btnStart').onclick=async()=>{
+  await requestGyro();
+  try{ await initHands(); beep(880,.12); }catch(e){ status('Ошибка камеры: '+e.message+'<br>Проверьте HTTPS и разрешения'); }
+};
+document.getElementById('btnOverlay').onclick=()=>{ document.getElementById('overlay').style.display='none'; };
+document.getElementById('btnReset').onclick=()=>{
+  crystals.forEach(c=>{c.userData.taken=false;c.visible=true;});
+  cube.position.set(-.9,.7,-1.5); ball.position.set(.85,.65,-1.5);
+  beep(520,.1); status('Объекты сброшены');
+};
+
+// ---------- Главный цикл: стерео-рендер ----------
+const clock=new THREE.Clock();
+const eyeOffset=0.032; // половина межзрачкового расстояния (м)
+
+function renderEye(vpX){
+  renderer.setViewport(vpX,0,innerWidth/2,innerHeight);
+  renderer.setScissorTest(true);
+  renderer.setScissor(vpX,0,innerWidth/2,innerHeight);
+  renderer.setSize(innerWidth,innerHeight,false);
+  // Камера глаза: aspect = (W/2)/H
+  camera.aspect=(innerWidth/2)/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.render(scene,camera);
+}
+
+function animate(){
+  requestAnimationFrame(animate);
+  const t=clock.getElapsedTime();
+  const dt=Math.min(clock.getDelta(),.05);
+
+  // Поворот головы от гироскопа (если нет — лёгкое покачивание для проверки)
+  camera.rotation.order='YXZ';
+  camera.rotation.y = useGyro ? -yaw : Math.sin(t*.25)*.35;
+  camera.rotation.x = useGyro ? pitch : Math.sin(t*.18)*.15;
+  camera.rotation.z=0;
+
+  // Анимация лобби
+  buttons.forEach((b,i)=>{
+    b.position.y=b.userData.baseY+Math.sin(t*1.4+i)*.05;
+    b.rotation.y=Math.sin(t*.6+i)*.12;
+  });
+  cube.rotation.x=t*.7; cube.rotation.y=t*.9;
+  cube.position.y=.7+Math.abs(Math.sin(t*1.5))*.15;
+  ball.position.y=.65+Math.abs(Math.sin(t*1.8+1))*.2;
+  ball.rotation.y=t;
+  crystals.forEach((c,i)=>{
+    if(c.userData.taken)return;
+    c.rotation.y=t*1.6+i; c.position.y=c.userData.baseY+Math.sin(t*2+i)*.11;
+  });
+  tvScreen.material.color.setHSL(.58+Math.sin(t*.5)*.05,.75,.38);
+
+  // Взгляд (gaze): взгляд на кристалл 1.5 сек = сбор
+  raycaster.setFromCamera({x:0,y:0},camera);
+  const hit=raycaster.intersectObjects(crystals.filter(c=>!c.userData.taken))[0];
+  if(hit){
+    if(gazeTarget!==hit.object){gazeTarget=hit.object;gazeTime=0;}
+    gazeTime+=dt;
+    gaze.scale.setScalar(1+Math.min(gazeTime,1.5)*.35);
+    if(gazeTime>1.5) collect(gazeTarget);
+  }else{gazeTarget=null;gazeTime=0;gaze.scale.setScalar(1);}
+
+  // Рука: щипок/касание кристалла или кнопки
+  if(pinch && handPos){
+    crystals.forEach(c=>{
+      if(!c.userData.taken && c.position.distanceTo(handPos)<.45) collect(c);
+    });
+    buttons.forEach(b=>{
+      if(b.position.distanceTo(handPos)<.55) pressButton(b);
+    });
+    if(cube.position.distanceTo(handPos)<.5){ cube.position.x+= (Math.random()-.5)*.05; beep(740,.07); }
+    if(ball.position.distanceTo(handPos)<.5){ ball.position.x+= (Math.random()-.5)*.05; beep(740,.07); }
+  }
+
+  // Стерео: левый и правый глаз
+  camera.position.x=-eyeOffset; renderEye(0);
+  camera.position.x= eyeOffset; renderEye(innerWidth/2);
+  camera.position.x=0;
+}
+animate();
+</script>
+</body>
+</html>
