@@ -45,6 +45,9 @@
 </div>
 
 <script>
+ window.onerror = (m, u, l) => { document.getElementById('status').textContent = 'Стр ' + l + ': ' + m; };
+setTimeout(() => { if (!window.THREE) document.getElementById('status').textContent = 'Не скачался Three.js (проверь сеть/CDN)'; }, 4000);
+ 
 const CDN_THREE = HANDS_BASE.replace('@mediapipe/hands@0.4.1675469240', 'three@0.128.0/build/three.min.js');
 const HANDS_BASE = ['https:/', 'cdn.jsdelivr.net', 'npm/@mediapipe/hands@0.4.1675469240'].join('/');
 
