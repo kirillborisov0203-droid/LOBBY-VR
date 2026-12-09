@@ -1,23 +1,23 @@
-<!DOCTYPE html>
+
 <html lang="ru" translate="no">
 <head>
 <meta charset="UTF-8">
 <meta name="google" content="notranslate">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Horizon Lobby — VR</title>
+<title>AR Passthrough Lobby</title>
 <style>
   *{margin:0;padding:0;box-sizing:border-box}
-  body{background:#05060a;color:#fff;font-family:system-ui,Arial,sans-serif;overflow:hidden}
-  #c{position:fixed;inset:0;width:100%;height:100%;display:block}
+  body{background:#000;color:#fff;font-family:system-ui,Arial,sans-serif;overflow:hidden}
+  #c{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:2}
+  #video{display:none}
   #hud{position:fixed;top:10px;left:10px;right:10px;z-index:10;pointer-events:none;display:flex;justify-content:space-between;gap:10px}
   .pill{background:rgba(10,14,28,.72);border:1px solid rgba(255,255,255,.22);padding:8px 11px;border-radius:999px;font-size:13px}
-  #panel{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:11;width:min(560px,94vw);background:rgba(8,12,26,.86);border:1px solid rgba(255,255,255,.25);border-radius:20px;padding:16px}
+  #panel{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:11;width:min(560px,94vw);background:rgba(8,12,26,.88);border:1px solid rgba(255,255,255,.25);border-radius:20px;padding:16px}
   #panel h1{font-size:19px;margin-bottom:6px}
   #panel p{font-size:13px;line-height:1.45;color:#d8def2}
   button{width:100%;margin-top:12px;border:0;border-radius:14px;padding:13px;font-size:16px;font-weight:800;color:#08101f;background:linear-gradient(90deg,#68e8ff,#8f7bff,#ff7ad9);cursor:pointer}
   .row{display:flex;gap:8px}
   .row button{margin-top:8px;font-size:13px;padding:10px;background:#26315e;color:#fff}
-  #video{position:fixed;right:10px;bottom:10px;width:150px;border-radius:14px;opacity:.75;z-index:5}
   #status{margin-top:9px;font-size:12px;color:#a9f3ff;min-height:16px}
   #debug{margin-top:6px;font-size:11px;color:#9fb0d8}
   #rotate{position:fixed;inset:0;z-index:20;display:none;align-items:center;justify-content:center;text-align:center;background:#05060a;padding:24px;font-size:18px}
@@ -29,40 +29,34 @@
 <video id="video" autoplay playsinline muted></video>
 <div id="rotate">Поверни телефон горизонтально</div>
 <div id="hud">
-  <div class="pill">Кристаллы: <b id="score">0</b> / 8</div>
+  <div class="pill" id="tabHud">Вкладка: Игры</div>
   <div class="pill" id="handsState">Руки: выключены</div>
 </div>
 <div id="panel">
-  <h1>Домашнее VR-лобби</h1>
-  <p>Телефон горизонтально, кнопкой громкости вниз. Смотри прямо на ТВ и жми кнопку. Влево — влево, вправо — вправо, вверх — вверх, вниз — вниз.</p>
-  <button id="start">ЗАПУСТИТЬ И ЦЕНТРИРОВАТЬ</button>
+  <h1>AR-лобби (Passthrough)</h1>
+  <p>Камера на весь экран + 3D-меню в воздухе. Нажимай на вкладки указательным пальцем или взглядом.</p>
+  <button id="start">ЗАПУСТИТЬ AR И ЦЕНТРИРОВАТЬ</button>
   <div class="row">
-    <button id="rMinus">Поворот картинки -90</button>
-    <button id="rPlus">Поворот картинки +90</button>
+    <button id="rMinus">Поворот -90</button>
+    <button id="rPlus">Поворот +90</button>
   </div>
   <div id="status">Загрузка движка...</div>
   <div id="debug">orient: -</div>
 </div>
 
 <script>
- window.onerror = (msg, url, line) => {
-  document.getElementById('status').textContent = 'Ошибка в строке ' + line + ': ' + msg;
-};
- 
-  const CDN = ['https:/', 'cdnjs.' + 'cloudflare.com', 'ajax/libs/three.js/r128/three.min.js'].join('/');
+const CDN_THREE = ['https:/', 'cdnjs.' + 'cloudflare.com', 'ajax/libs/three.js/r128/three.min.js'].join('/');
 const HANDS_BASE = ['https:/', 'cdn.jsdelivr.net', 'npm/@mediapipe/hands@0.4.1675469240'].join('/');
 
 const s1 = document.createElement('script');
-s1.src = CDN;
+s1.src = CDN_THREE;
 s1.onload = () => {
-  startApp(); // Запускаем VR сразу, не дожидаясь загрузки рук!
+  startApp();
   const s2 = document.createElement('script');
   s2.src = HANDS_BASE + '/hands.js';
   document.head.appendChild(s2);
 };
 document.head.appendChild(s1);
- 
- 
 
 function startApp() {
   document.getElementById('status').textContent = 'Нажмите кнопку.';
@@ -73,83 +67,171 @@ function startApp() {
   renderer.outputEncoding = THREE.sRGBEncoding;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x070b1d);
+  const video = document.getElementById('video');
+  const videoTex = new THREE.VideoTexture(video);
+  videoTex.encoding = THREE.sRGBEncoding;
+  scene.background = videoTex; // Задняя камера на весь экран в фоне сцены
 
   const camera = new THREE.PerspectiveCamera(74, 1, 0.01, 100);
   const player = new THREE.Object3D();
-  player.position.set(0, 1.55, 3.4);
+  player.position.set(0, 1.55, 0);
   player.add(camera);
   scene.add(player);
 
-  scene.add(new THREE.AmbientLight(0xffffff, 0.65));
-  const light = new THREE.PointLight(0x8f7bff, 1.4, 20);
-  light.position.set(0, 3.4, 0);
-  scene.add(light);
+  scene.add(new THREE.AmbientLight(0xffffff, 1.0));
 
-  function box(w, h, d, color, x, y, z) {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({color, roughness: .82}));
-    m.position.set(x, y, z);
-    scene.add(m);
-    return m;
-  }
-  function plane(w, h, color, x, y, z, rx = -Math.PI/2, ry = 0) {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({color, roughness: .9, side: THREE.DoubleSide}));
-    m.position.set(x, y, z);
-    m.rotation.x = rx;
-    m.rotation.y = ry;
-    scene.add(m);
-    return m;
-  }
+  /* ===== ПЛАВАЮЩЕЕ 3D-МЕНЮ (GUI) С ВКЛАДКАМИ ===== */
+  const uiGroup = new THREE.Group();
+  uiGroup.position.set(0, 1.48, -1.35); // Перед игроком на расстоянии вытянутой руки
+  scene.add(uiGroup);
 
-  plane(14, .02, 14, 0x1b2140, 0, 0);
-  plane(12, 5, 0x252c52, 0, 2.5, -4, 0);
-  plane(12, 5, 0x202747, -6, 2.5, 0, 0, Math.PI/2);
-  plane(12, 5, 0x202747, 6, 2.5, 0, 0, -Math.PI/2);
-  plane(12, 5, 0x202747, 0, 2.5, 6, 0, Math.PI);
-  plane(5.4, .06, 3.4, 0x6d4db8, 0, .05, -.8);
-  box(4.2, .55, 1.35, 0x3245a8, 0, .55, -2.15);
-  box(4.2, .85, .32, 0x4158cc, 0, 1.05, -2.72);
-  box(.38, .72, 1.05, 0x4158cc, -2.18, .82, -2.15);
-  box(.38, .72, 1.05, 0x4158cc, 2.18, .82, -2.15);
-  box(2.2, .16, .9, 0x8b653f, 0, .48, -.85);
-  box(3.2, 1.75, .08, 0x05070d, 0, 2.05, -3.88);
-  const tvScreen = plane(2.95, 1.5, 0x123c79, 0, 2.05, -3.83, 0);
-  tvScreen.material.emissive = new THREE.Color(0x0b2f66);
+  const uiButtons = []; // Интерактивные 3D-кнопки
+  let activeTab = 'games';
+  let activeSubMsg = 'Выбери игру из списка';
 
-  const crystals = [];
-  const crystalGeo = new THREE.OctahedronGeometry(0.24, 0);
-  for (let i = 0; i < 8; i++) {
-    const c = new THREE.Mesh(crystalGeo, new THREE.MeshStandardMaterial({color: 0x75f4ff, emissive: 0x0077ff, roughness: .2, metalness: .4}));
-    const a = i / 8 * Math.PI * 2;
-    c.position.set(Math.cos(a) * 2.8, 1.25 + Math.sin(i * 1.7) * .35, Math.sin(a) * 2.2 - 0.7);
-    c.userData = {baseY: c.position.y, taken: false};
-    c.frustumCulled = false;
-    scene.add(c);
-    crystals.push(c);
+  // Функция отрисовки текста и графики на 3D-панели через CanvasTexture
+  function makePanelTexture(w, h, drawFn) {
+    const cv = document.createElement('canvas');
+    cv.width = w; cv.height = h;
+    const ctx = cv.getContext('2d');
+    drawFn(ctx, w, h);
+    const tex = new THREE.CanvasTexture(cv);
+    tex.encoding = THREE.sRGBEncoding;
+    return {tex, cv, ctx, drawFn};
   }
 
-  const gaze = new THREE.Mesh(new THREE.RingGeometry(0.025, 0.04, 32), new THREE.MeshBasicMaterial({color: 0xffffff, transparent: true, opacity: .9, side: THREE.DoubleSide, depthTest: false}));
+  function create3DButton(id, w, h, x, y, z, drawFn, onClick) {
+    const data = makePanelTexture(512, Math.round(512 * (h / w)), drawFn);
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(w, h),
+      new THREE.MeshBasicMaterial({map: data.tex, transparent: true, side: THREE.DoubleSide})
+    );
+    mesh.position.set(x, y, z);
+    mesh.userData = {id, onClick, data, hover: false, cooldown: 0};
+    uiGroup.add(mesh);
+    uiButtons.push(mesh);
+    return mesh;
+  }
+
+  // Главный экран контента (меняется при переключении вкладок)
+  const contentData = makePanelTexture(1024, 560, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = 'rgba(10, 16, 36, 0.84)';
+    ctx.beginPath(); ctx.roundRect(0, 0, w, h, 36); ctx.fill();
+    ctx.strokeStyle = 'rgba(104, 232, 255, 0.45)';
+    ctx.lineWidth = 5; ctx.stroke();
+
+    ctx.fillStyle = '#68e8ff';
+    ctx.font = 'bold 42px system-ui';
+    const titles = {games: 'ИГРЫ', apps: 'ПРИЛОЖЕНИЯ', settings: 'НАСТРОЙКИ'};
+    ctx.fillText(titles[activeTab] || 'МЕНЮ', 48, 72);
+
+    ctx.fillStyle = '#b9c6ea';
+    ctx.font = '26px system-ui';
+    ctx.fillText(activeSubMsg, 48, 118);
+
+    // Карточки внутри вкладки
+    const items = {
+      games: ['Space Shooter VR', 'Beat Cubes', 'AR Bowling'],
+      apps: ['YouTube 360', 'Браузер', 'Кинозал'],
+      settings: ['Сброс позиции меню', 'Яркость GUI', 'Калибровка рук']
+    }[activeTab];
+
+    items.forEach((label, idx) => {
+      const bx = 48 + idx * 315;
+      const by = 165;
+      ctx.fillStyle = 'rgba(38, 49, 94, 0.9)';
+      ctx.beginPath(); ctx.roundRect(bx, by, 290, 330, 24); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+      ctx.lineWidth = 3; ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 28px system-ui';
+      ctx.fillText(label, bx + 22, by + 175);
+      ctx.fillStyle = '#8dffb0';
+      ctx.font = '22px system-ui';
+      ctx.fillText('Нажми пальцем', bx + 22, by + 220);
+    });
+  });
+
+  const mainScreen = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.35, 0.74),
+    new THREE.MeshBasicMaterial({map: contentData.tex, transparent: true, side: THREE.DoubleSide})
+  );
+  mainScreen.position.set(0, 0, 0);
+  uiGroup.add(mainScreen);
+
+  function redrawMain() {
+    contentData.drawFn(contentData.ctx, contentData.cv.width, contentData.cv.height);
+    contentData.tex.needsUpdate = true;
+    const names = {games: 'Игры', apps: 'Приложения', settings: 'Настройки'};
+    document.getElementById('tabHud').textContent = 'Вкладка: ' + names[activeTab];
+  }
+
+  // Верхние вкладки над основным окном
+  const tabs = [
+    {id: 'games', title: 'ИГРЫ', x: -0.44},
+    {id: 'apps', title: 'ПРИЛОЖЕНИЯ', x: 0},
+    {id: 'settings', title: 'НАСТРОЙКИ', x: 0.44}
+  ];
+
+  const tabMeshes = [];
+  function redrawTabs() {
+    tabMeshes.forEach(m => {
+      const d = m.userData.data;
+      d.drawFn(d.ctx, d.cv.width, d.cv.height);
+      d.tex.needsUpdate = true;
+    });
+  }
+
+  tabs.forEach(t => {
+    const m = create3DButton(t.id, 0.40, 0.12, t.x, 0.47, 0.02, (ctx, w, h) => {
+      const isSel = activeTab === t.id;
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = isSel ? '#68e8ff' : 'rgba(18, 26, 56, 0.9)';
+      ctx.beginPath(); ctx.roundRect(0, 0, w, h, 26); ctx.fill();
+      ctx.fillStyle = isSel ? '#08101f' : '#ffffff';
+      ctx.font = 'bold 34px system-ui';
+      ctx.textAlign = 'center';
+      ctx.fillText(t.title, w / 2, h / 2 + 12);
+    }, () => {
+      activeTab = t.id;
+      activeSubMsg = 'Открыта вкладка: ' + t.title;
+      redrawTabs();
+      redrawMain();
+    });
+    tabMeshes.push(m);
+  });
+
+  // Невидимые зоны нажатия на 3 карточки внутри вкладки
+  [-0.42, 0, 0.42].forEach((cx, idx) => {
+    create3DButton('card_' + idx, 0.38, 0.42, cx, -0.05, 0.02, () => {}, () => {
+      activeSubMsg = 'Запущен пункт #' + (idx + 1) + ' во вкладке ' + activeTab.toUpperCase();
+      redrawMain();
+    });
+  });
+
+  // Прицел взгляда
+  const gaze = new THREE.Mesh(
+    new THREE.RingGeometry(0.015, 0.024, 32),
+    new THREE.MeshBasicMaterial({color: 0xffffff, transparent: true, opacity: .85, side: THREE.DoubleSide, depthTest: false})
+  );
   gaze.position.set(0, 0, -1);
   gaze.frustumCulled = false;
   camera.add(gaze);
 
   /* ===== 3D-СКЕЛЕТЫ ДЛЯ ОБЕИХ РУК (21 СУСТАВ + КОСТИ) ===== */
   const CONNECTIONS = [
-    [0,1],[1,2],[2,3],[3,4],
-    [0,5],[5,6],[6,7],[7,8],
-    [0,9],[9,10],[10,11],[11,12],
-    [0,13],[13,14],[14,15],[15,16],
-    [0,17],[17,18],[18,19],[19,20],
-    [5,9],[9,13],[13,17]
+    [0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],
+    [0,9],[9,10],[10,11],[11,12],[0,13],[13,14],[14,15],[15,16],
+    [0,17],[17,18],[18,19],[19,20],[5,9],[9,13],[13,17]
   ];
 
   function createHandRig() {
     const group = new THREE.Group();
     group.visible = false;
     camera.add(group);
-
-    const joints = [];
-    const smoothPts = [];
+    const joints = [], smoothPts = [];
     for (let i = 0; i < 21; i++) {
       const isTip = [4, 8, 12, 16, 20].includes(i);
       const r = isTip ? 0.022 : (i === 0 ? 0.028 : 0.015);
@@ -162,88 +244,64 @@ function startApp() {
       joints.push(m);
       smoothPts.push(new THREE.Vector3());
     }
-
     const lineGeo = new THREE.BufferGeometry();
     lineGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(CONNECTIONS.length * 6), 3));
     const lines = new THREE.LineSegments(lineGeo, new THREE.LineBasicMaterial({color: 0x8dffb0, depthTest: false}));
     lines.frustumCulled = false;
     group.add(lines);
-
-    return {group, joints, lines, smoothPts, initialized: false, lostFrames: 0, pinch: false, grabPos: new THREE.Vector3()};
+    return {group, joints, lines, smoothPts, initialized: false, lostFrames: 0, pinch: false};
   }
-
-  const handRigs = [createHandRig(), createHandRig()];
-
-  /* ===== ИСПРАВЛЕННЫЙ ГИРОСКОП ===== */
-  const zee = new THREE.Vector3(0, 0, 1);
-  const euler = new THREE.Euler();
-  const q0 = new THREE.Quaternion();
-  const q1 = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5));
-  let quat = new THREE.Quaternion();
-  let calibInv = null;
-  let rollFix = 0;
-
-  function setOrientation(alpha, beta, gamma, orientDeg) {
-    euler.set(THREE.MathUtils.degToRad(beta), THREE.MathUtils.degToRad(alpha), THREE.MathUtils.degToRad(-gamma), 'YXZ');
-    quat.setFromEuler(euler);
-    quat.multiply(q1);
-    quat.multiply(q0.setFromAxisAngle(zee, THREE.MathUtils.degToRad(-orientDeg + rollFix)));
-  }
-
-  function getOrient() {
-    if (screen.orientation && typeof screen.orientation.angle === 'number') return screen.orientation.angle;
-    return window.orientation || 0;
-  }
-
-  window.addEventListener('deviceorientation', e => {
-    if (e.alpha === null) return;
-    const o = getOrient();
-    document.getElementById('debug').textContent = 'orient: ' + o + ' alpha: ' + Math.round(e.alpha) + ' beta: ' + Math.round(e.beta) + ' gamma: ' + Math.round(e.gamma);
-    setOrientation(e.alpha, e.beta, e.gamma, o);
-    if (calibInv) {
-      player.quaternion.copy(calibInv).multiply(quat);
-    }
-  });
-
-  document.getElementById('rMinus').onclick = () => { rollFix -= 90; calibInv = null; };
-  document.getElementById('rPlus').onclick = () => { rollFix += 90; calibInv = null; };
-
-  /* ===== ТРЕКИНГ РУК С ГЛУБИНОЙ И СГЛАЖИВАНИЕМ ===== */
-  let lastSend = 0;
-  const video = document.getElementById('video');
-  let hands = null;
+Используйте код с осторожностью.
+const handRigs = [createHandRig(), createHandRig()];
+/* ===== ГИРОСКОП ===== */
+const zee = new THREE.Vector3(0, 0, 1);
+const euler = new THREE.Euler();
+const q0 = new THREE.Quaternion();
+const q1 = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5));
+let quat = new THREE.Quaternion();
+let calibInv = null;
+let rollFix = 0;
+function setOrientation(alpha, beta, gamma, orientDeg) {
+euler.set(THREE.MathUtils.degToRad(beta), THREE.MathUtils.degToRad(alpha), THREE.MathUtils.degToRad(-gamma), 'YXZ');
+quat.setFromEuler(euler);
+quat.multiply(q1);
+quat.multiply(q0.setFromAxisAngle(zee, THREE.MathUtils.degToRad(-orientDeg + rollFix)));
+}
+function getOrient() {
+if (screen.orientation && typeof screen.orientation.angle === 'number') return screen.orientation.angle;
+return window.orientation || 0;
+}
+window.addEventListener('deviceorientation', e => {
+if (e.alpha === null) return;
+const o = getOrient();
+document.getElementById('debug').textContent = 'orient: ' + o + ' a:' + Math.round(e.alpha) + ' b:' + Math.round(e.beta) + ' g:' + Math.round(e.gamma);
+setOrientation(e.alpha, e.beta, e.gamma, o);
+if (calibInv) player.quaternion.copy(calibInv).multiply(quat);
+});
+document.getElementById('rMinus').onclick = () => { rollFix -= 90; calibInv = null; };
+document.getElementById('rPlus').onclick = () => { rollFix += 90; calibInv = null; };
+/* ===== ТРЕКИНГ РУК ===== */
+let lastSend = 0, hands = null;
 function setupHands() {
-  if (typeof Hands === 'undefined') { setTimeout(setupHands, 300); return; }
-  hands = new Hands({locateFile: f => HANDS_BASE + '/' + f});
- 
-  hands.setOptions({maxNumHands: 2, modelComplexity: 1, minDetectionConfidence: .55, minTrackingConfidence: .55});
-
-  hands.onResults(r => {
-    const detected = r.multiHandLandmarks || [];
-    document.getElementById('handsState').textContent = detected.length ? ('Руки: ' + detected.length) : 'Руки: не видны';
-
-    for (let h = 0; h < 2; h++) {
-      const rig = handRigs[h];
-      const lm = detected[h];
-
-      if (!lm) {
-        rig.lostFrames++;
-        if (rig.lostFrames > 5) {
-          rig.group.visible = false;
-          rig.initialized = false;
-          rig.pinch = false;
-        }
-        continue;
-      }
-
-      rig.lostFrames = 0;
-      rig.group.visible = true;
-
-      // Глубина (Z) по размеру ладони в кадре
-      const palmSize = Math.hypot(lm[0].x - lm[9].x, lm[0].y - lm[9].y);
-      const depthZ = THREE.MathUtils.clamp(-0.45 / Math.max(palmSize, 0.08), -2.4, -0.65);
-      const spread = Math.abs(depthZ) * 1.35;
-
+if (typeof Hands === 'undefined') { setTimeout(setupHands, 300); return; }
+hands = new Hands({locateFile: f => HANDS_BASE + '/' + f});
+hands.setOptions({maxNumHands: 2, modelComplexity: 1, minDetectionConfidence: .55, minTrackingConfidence: .55});
+hands.onResults(r => {
+const detected = r.multiHandLandmarks || [];
+document.getElementById('handsState').textContent = detected.length ? ('Руки: ' + detected.length) : 'Руки: не видны';
+for (let h = 0; h < 2; h++) {
+const rig = handRigs[h];
+const lm = detected[h];
+if (!lm) {
+rig.lostFrames++;
+if (rig.lostFrames > 5) { rig.group.visible = false; rig.initialized = false; rig.pinch = false; }
+continue;
+}
+rig.lostFrames = 0;
+rig.group.visible = true;
+const palmSize = Math.hypot(lm[0].x - lm[9].x, lm[0].y - lm[9].y);
+const depthZ = THREE.MathUtils.clamp(-0.45 / Math.max(palmSize, 0.08), -2.2, -0.55);
+const spread = Math.abs(depthZ) * 1.35;
 for (let i = 0; i < 21; i++) {
 const target = new THREE.Vector3(
 (lm[i].x - 0.5) * spread,
@@ -257,29 +315,21 @@ rig.joints[i].position.copy(rig.smoothPts[i]);
 rig.initialized = true;
 const posArr = rig.lines.geometry.attributes.position.array;
 for (let c = 0; c < CONNECTIONS.length; c++) {
-const a = rig.smoothPts[CONNECTIONS[c][0]];
-const b = rig.smoothPts[CONNECTIONS[c][1]];
-const idx = c * 6;
+const a = rig.smoothPts[CONNECTIONS[c][0]], b = rig.smoothPts[CONNECTIONS[c][1]], idx = c * 6;
 posArr[idx] = a.x; posArr[idx+1] = a.y; posArr[idx+2] = a.z;
 posArr[idx+3] = b.x; posArr[idx+4] = b.y; posArr[idx+5] = b.z;
 }
 rig.lines.geometry.attributes.position.needsUpdate = true;
-// Щипок относительно размера ладони
 const pinchDist = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y);
 rig.pinch = pinchDist < palmSize * 0.38;
-rig.grabPos.lerpVectors(rig.smoothPts[4], rig.smoothPts[8], 0.5);
-const activeColor = rig.pinch ? 0xff5252 : 0x68e8ff;
-rig.joints[4].material.color.setHex(activeColor);
-rig.joints[8].material.color.setHex(activeColor);
-rig.lines.material.color.setHex(rig.pinch ? 0xff7ad9 : 0x8dffb0);
+rig.joints[8].material.color.setHex(rig.pinch ? 0xff5252 : 0x68e8ff);
 }
-});}
+});
+}
 setupHands();
-
- 
 async function startRearCamera() {
 let stream;
-try { stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: {exact: 'environment'}, width: {ideal: 640}, height: {ideal: 480}}, audio: false}); }
+try { stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: {exact: 'environment'}, width: {ideal: 1280}, height: {ideal: 720}}, audio: false}); }
 catch (e) { stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'environment'}, audio: false}); }
 video.srcObject = stream;
 await video.play();
@@ -287,8 +337,7 @@ const loop = async () => {
 const now = performance.now();
 if (video.readyState >= 2 && now - lastSend > 30) {
 lastSend = now;
- if (hands) await hands.send({image: video});
- 
+if (hands) await hands.send({image: video});
 }
 requestAnimationFrame(loop);
 };
@@ -302,24 +351,19 @@ try { await document.documentElement.requestFullscreen(); } catch (e) {}
 if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) {
 if (await DeviceOrientationEvent.requestPermission() !== 'granted') throw new Error('Датчики запрещены');
 }
-s.textContent = 'Включаю заднюю камеру… Смотри на ТВ.';
-try { await startRearCamera(); } catch (e) {}
+s.textContent = 'Включаю AR-камеру...';
+await startRearCamera();
 const yawEuler = new THREE.Euler().setFromQuaternion(quat, 'YXZ');
 calibInv = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -yawEuler.y, 0, 'YXZ'));
+// Ставим 3D-меню прямо перед глазами при запуске
+uiGroup.position.set(0, 1.50, -1.25);
 document.getElementById('panel').style.display = 'none';
 } catch (err) {
 s.textContent = 'Ошибка: ' + err.message;
 }
 });
-let score = 0, gazeTarget = null, gazeTime = 0;
 const raycaster = new THREE.Raycaster();
-function collect(o) {
-if (o.userData.taken) return;
-o.userData.taken = true;
-scene.remove(o);
-score++;
-document.getElementById('score').textContent = score;
-}
+let gazeBtn = null, gazeTimer = 0;
 const clock = new THREE.Clock();
 function resize() {
 renderer.setSize(innerWidth, innerHeight, false);
@@ -337,41 +381,45 @@ renderer.render(scene, camera);
 }
 function animate() {
 requestAnimationFrame(animate);
-const dt = clock.getDelta(), t = clock.elapsedTime;
-crystals.forEach((c, i) => {
-if (c.userData.taken) return;
-c.rotation.y = t * 1.6 + i;
-c.position.y = c.userData.baseY + Math.sin(t * 2 + i) * .11;
-});
-tvScreen.material.color.setHSL(.58 + Math.sin(t * .5) * .05, .75, .38);
-raycaster.setFromCamera({x: 0, y: 0}, camera);
-const hit = raycaster.intersectObjects(crystals.filter(c => !c.userData.taken))[0];
-if (hit) {
-if (gazeTarget !== hit.object) { gazeTarget = hit.object; gazeTime = 0; }
-gazeTime += dt;
-gaze.scale.setScalar(1 + Math.min(gazeTime, 1.5) * .35);
-if (gazeTime > 1.5) collect(gazeTarget);
-} else {
-gazeTarget = null;
-gazeTime = 0;
-gaze.scale.setScalar(1);
-}
+const dt = clock.getDelta();
+// Уменьшаем кулдаун кнопок
+uiButtons.forEach(b => { if (b.userData.cooldown > 0) b.userData.cooldown -= dt; });
+// Нажатие на вкладки и карточки указательным пальцем (сустав №8)
 for (let h = 0; h < 2; h++) {
 const rig = handRigs[h];
-if (rig.group.visible && rig.pinch) {
-const worldPos = camera.localToWorld(rig.grabPos.clone());
-crystals.forEach(c => {
-if (!c.userData.taken && c.position.distanceTo(worldPos) < .55) collect(c);
+if (!rig.group.visible) continue;
+const tipWorld = camera.localToWorld(rig.smoothPts[8].clone());
+uiButtons.forEach(btn => {
+if (btn.userData.cooldown > 0) return;
+const localTip = btn.worldToLocal(tipWorld.clone());
+const halfW = btn.geometry.parameters.width / 2;
+const halfH = btn.geometry.parameters.height / 2;
+// Если кончик пальца коснулся плоскости кнопки (в пределах 12 см по Z)
+if (Math.abs(localTip.x) < halfW && Math.abs(localTip.y) < halfH && Math.abs(localTip.z) < 0.14) {
+btn.userData.cooldown = 0.7;
+btn.userData.onClick();
+}
 });
 }
+// Дублируем нажатие взглядом (если удерживать взгляд 1.2 сек)
+raycaster.setFromCamera({x: 0, y: 0}, camera);
+const hit = raycaster.intersectObjects(uiButtons)[0];
+if (hit && hit.object.userData.cooldown <= 0) {
+if (gazeBtn !== hit.object) { gazeBtn = hit.object; gazeTimer = 0; }
+gazeTimer += dt;
+gaze.scale.setScalar(1 + Math.min(gazeTimer, 1.2) * 0.4);
+if (gazeTimer > 1.2) {
+gazeBtn.userData.cooldown = 0.8;
+gazeBtn.userData.onClick();
+gazeTimer = 0;
+}
+} else {
+gazeBtn = null;
+gazeTimer = 0;
+gaze.scale.setScalar(1);
 }
 renderEye(0);
 renderEye(innerWidth / 2);
 }
 animate();
 }
- </script>
-</body>
-</html>
-
-
