@@ -170,9 +170,13 @@ document.getElementById('start').addEventListener('click', async () => {
 /* ===== ОТРИСОВКА ОДНОГО ГЛАЗА (СТЕРЕО) ===== */
 function drawRoundRect(c, x, y, w, h, r) {
   c.beginPath();
-  c.roundRect(x, y, w, h, r);
+  if (c.roundRect) {
+    c.roundRect(x, y, w, h, r);
+  } else {
+    c.rect(x, y, w, h);
+  }
 }
-
+ 
 function renderEye(eyeX, eyeW, eyeH, ipdOffset, dt) {
   ctx.save();
   ctx.beginPath();
