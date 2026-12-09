@@ -211,7 +211,11 @@ function startApp() {
   /* ===== ТРЕКИНГ РУК С ГЛУБИНОЙ И СГЛАЖИВАНИЕМ ===== */
   let lastSend = 0;
   const video = document.getElementById('video');
-  const hands = new Hands({locateFile: f => HANDS_BASE + '/' + f});
+  let hands = null;
+function setupHands() {
+  if (typeof Hands === 'undefined') { setTimeout(setupHands, 300); return; }
+  hands = new Hands({locateFile: f => HANDS_BASE + '/' + f});
+ 
   hands.setOptions({maxNumHands: 2, modelComplexity: 1, minDetectionConfidence: .55, minTrackingConfidence: .55});
 
   hands.onResults(r => {
@@ -240,7 +244,6 @@ function startApp() {
       const depthZ = THREE.MathUtils.clamp(-0.45 / Math.max(palmSize, 0.08), -2.4, -0.65);
       const spread = Math.abs(depthZ) * 1.35;
 
-Используйте код с осторожностью.
 for (let i = 0; i < 21; i++) {
 const target = new THREE.Vector3(
 (lm[i].x - 0.5) * spread,
@@ -270,7 +273,10 @@ rig.joints[4].material.color.setHex(activeColor);
 rig.joints[8].material.color.setHex(activeColor);
 rig.lines.material.color.setHex(rig.pinch ? 0xff7ad9 : 0x8dffb0);
 }
-});
+});}
+setupHands();
+
+ 
 async function startRearCamera() {
 let stream;
 try { stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: {exact: 'environment'}, width: {ideal: 640}, height: {ideal: 480}}, audio: false}); }
@@ -281,7 +287,8 @@ const loop = async () => {
 const now = performance.now();
 if (video.readyState >= 2 && now - lastSend > 30) {
 lastSend = now;
-await hands.send({image: video});
+ if (hands) await hands.send({image: video});
+ 
 }
 requestAnimationFrame(loop);
 };
