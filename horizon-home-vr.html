@@ -1,434 +1,381 @@
 <!DOCTYPE html>
-<html lang="ru" translate="no">
- <script>
-window.addEventListener('error', e => { alert('Ошибка в строке ' + e.lineno + ': ' + e.message); }, true);
- </script>
+<html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="google" content="notranslate">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>AR Lobby — Instant</title>
-<style>
-  *{margin:0;padding:0;box-sizing:border-box}
-  body{background:#000;color:#fff;font-family:system-ui,Arial,sans-serif;overflow:hidden}
-  #c{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:2}
-  #video{display:none}
-  #hud{position:fixed;top:10px;left:10px;right:10px;z-index:10;pointer-events:none;display:flex;justify-content:space-between;gap:10px}
-  .pill{background:rgba(10,14,28,.75);border:1px solid rgba(255,255,255,.25);padding:8px 12px;border-radius:999px;font-size:13px}
-  #panel{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:11;width:min(540px,94vw);background:rgba(8,12,26,.9);border:1px solid rgba(255,255,255,.25);border-radius:20px;padding:16px}
-  #panel h1{font-size:19px;margin-bottom:6px}
-  #panel p{font-size:13px;line-height:1.45;color:#d8def2}
-  button{width:100%;margin-top:12px;border:0;border-radius:14px;padding:13px;font-size:16px;font-weight:800;color:#08101f;background:linear-gradient(90deg,#68e8ff,#8f7bff,#ff7ad9);cursor:pointer}
-  .row{display:flex;gap:8px}
-  .row button{margin-top:8px;font-size:13px;padding:10px;background:#26315e;color:#fff}
-  #status{margin-top:9px;font-size:12px;color:#8dffb0;min-height:16px}
-  #rotate{position:fixed;inset:0;z-index:20;display:none;align-items:center;justify-content:center;text-align:center;background:#05060a;padding:24px;font-size:18px}
-  @media (orientation:portrait){ #rotate{display:flex} }
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Horizon Home VR — WebXR Hand Tracking</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      overflow: hidden;
+      background: #0b1020;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      color: #eef4ff;
+    }
+    #hud {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      z-index: 10;
+      background: rgba(12, 18, 36, 0.78);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(130, 170, 255, 0.25);
+      border-radius: 12px;
+      padding: 12px 16px;
+      max-width: 340px;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    #hud h1 {
+      font-size: 15px;
+      margin-bottom: 6px;
+      color: #8ab4ff;
+    }
+    #status {
+      margin-top: 6px;
+      color: #9be7c4;
+      font-weight: 600;
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
 </head>
 <body>
-<canvas id="c"></canvas>
-<video id="video" autoplay playsinline muted></video>
-<div id="rotate">Поверни телефон горизонтально</div>
-<div id="hud">
-  <div class="pill" id="tabHud">Вкладка: ИГРЫ</div>
-  <div class="pill" id="modeHud">Режим: Обзор</div>
-</div>
-<div id="panel">
-  <h1>AR-лобби (Мгновенный запуск)</h1>
-  <p>Без скачивания библиотек. Камера на весь экран + 3D-меню в пространстве. Наводи прицел в центре экрана на кнопки.</p>
-  <button id="start">ЗАПУСТИТЬ AR И ЦЕНТРИРОВАТЬ</button>
-  <div class="row">
-    <button id="rMinus">Поворот -90</button>
-    <button id="rPlus">Поворот +90</button>
+  <div id="hud">
+    <h1>Horizon Home VR Lobby</h1>
+    <div>• <b>Pinch (Thumb + Index)</b> on floating orbs to grab &amp; move them.</div>
+    <div>• <b>Poke / Touch</b> buttons with your index fingertip to switch lighting.</div>
+    <div id="status">Status: Ready — Enter VR</div>
   </div>
-  <div id="status">Готово к запуску!</div>
-</div>
 
-<script>
-const canvas = document.getElementById('c');
-const ctx = canvas.getContext('2d');
-const video = document.getElementById('video');
+  <script type="module">
+    import * as THREE from 'three';
+    import { VRButton } from 'three/addons/webxr/VRButton.js';
+    import { XRHandModelFactory } from 'three/addons/webxr/XRHandModelFactory.js';
+    import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
 
-function resize() {
-  canvas.width = innerWidth * Math.min(devicePixelRatio, 2);
-  canvas.height = innerHeight * Math.min(devicePixelRatio, 2);
-}
-addEventListener('resize', resize);
-resize();
- /* ===== ФОНОВЫЙ ТРЕКИНГ РУК (БЕЗ ЗАДЕРЖКИ ЗАПУСКА) ===== */
-const HANDS_BASE = ['https:/', 'cdn.jsdelivr.net', 'npm/@mediapipe/hands@0.4.1675469240'].join('/');
-let hands = null, detectedHands = [], lastHandSend = 0;
-const HAND_LINKS = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[0,9],[9,10],[10,11],[11,12],[0,13],[13,14],[14,15],[15,16],[0,17],[17,18],[18,19],[19,20],[5,9],[9,13],[13,17]];
+    // --- Scene & Renderer ---
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0c1326);
+    scene.fog = new THREE.FogExp2(0x0c1326, 0.035);
 
-const sHands = document.createElement('script');
-sHands.src = HANDS_BASE + '/hands.js';
-sHands.onerror = () => { document.getElementById('modeHud').textContent = 'Руки: блок сети'; };
-sHands.onload = () => {
-  document.getElementById('modeHud').textContent = 'Руки: запуск...';
-  hands = new Hands({ locateFile: f => HANDS_BASE + '/' + f });
-  hands.setOptions({ maxNumHands: 2, modelComplexity: 1, minDetectionConfidence: 0.55, minTrackingConfidence: 0.55 });
-  hands.onResults(r => {
-    detectedHands = r.multiHandLandmarks || [];
-    document.getElementById('modeHud').textContent = 'Руки: ' + detectedHands.length;
-  });
-};
- 
- 
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.05, 100);
+    camera.position.set(0, 1.6, 0);
 
-/* ===== ГИРОСКОП И ОРИЕНТАЦИЯ ===== */
-let rawYaw = 0, rawPitch = 0, rawRoll = 0;
-let baseYaw = 0, rollFix = 0;
-let menuYaw = 0, menuPitch = 0; // Позиция меню в 3D-пространстве
-let isDraggingMenu = false;
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.xr.enabled = true;
+    renderer.xr.setReferenceSpaceType('local-floor');
+    document.body.appendChild(renderer.domElement);
 
-function getOrient() {
-  if (screen.orientation && typeof screen.orientation.angle === 'number') return screen.orientation.angle;
-  return window.orientation || 0;
-}
-
-window.addEventListener('deviceorientation', e => {
-  if (e.alpha === null) return;
-  const o = (getOrient() + rollFix + 360) % 360;
-  // Пересчет углов для горизонтального положения телефона
-  const a = e.alpha * Math.PI / 180;
-  const b = e.beta * Math.PI / 180;
-  const g = e.gamma * Math.PI / 180;
-
-  // Упрощенная стабильная проекция Yaw/Pitch в альбомном режиме
-  if (o === 90) {
-    rawYaw = e.alpha;
-    rawPitch = -e.gamma - 90;
-  } else if (o === 270 || o === -90) {
-    rawYaw = e.alpha;
-    rawPitch = e.gamma - 90;
-  } else {
-    rawYaw = e.alpha;
-    rawPitch = e.beta - 90;
-  }
-  if (rawPitch < -90) rawPitch += 180;
-  if (rawPitch > 90) rawPitch -= 180;
-});
-
-document.getElementById('rMinus').onclick = () => { rollFix -= 90; };
-document.getElementById('rPlus').onclick = () => { rollFix += 90; };
-
-/* ===== СОСТОЯНИЕ МЕНЮ И ВКЛАДОК ===== */
-let activeTab = 'games';
-let statusLine = 'Наведи прицел на любую кнопку';
-let hoverId = null;
-let hoverProgress = 0;
-
-const TABS = [
-  { id: 'games', title: 'ИГРЫ' },
-  { id: 'apps', title: 'ПРИЛОЖЕНИЯ' },
-  { id: 'settings', title: 'НАСТРОЙКИ' }
-];
-
-const CARDS = {
-  games: ['Space Shooter', 'Beat Cubes', 'AR Bowling'],
-  apps: ['YouTube 360', 'Браузер', 'Кинозал'],
-  settings: ['Центрировать', 'Сброс звука', 'О системе']
-};
-
-function triggerButton(id) {
-  if (id === 'drag_bar') {
-    isDraggingMenu = !isDraggingMenu;
-    document.getElementById('modeHud').textContent = isDraggingMenu ? 'Режим: Перенос меню' : 'Режим: Обзор';
-    statusLine = isDraggingMenu ? 'Поверни голову и нажми полоску снова, чтобы закрепить' : 'Меню закреплено в пространстве';
-    return;
-  }
-  if (id.startsWith('tab_')) {
-    activeTab = id.replace('tab_', '');
-    const names = { games: 'ИГРЫ', apps: 'ПРИЛОЖЕНИЯ', settings: 'НАСТРОЙКИ' };
-    document.getElementById('tabHud').textContent = 'Вкладка: ' + names[activeTab];
-    statusLine = 'Открыта вкладка: ' + names[activeTab];
-    return;
-  }
-  if (id.startsWith('card_')) {
-    const idx = parseInt(id.replace('card_', ''), 10);
-    statusLine = 'Запущено: ' + CARDS[activeTab][idx];
-  }
-}
-
-/* ===== ЗАПУСК КАМЕРЫ ===== */
-async function startCamera() {
-  let stream;
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { exact: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
-      audio: false
+    // Explicitly request 'hand-tracking' feature for WebXR
+    const vrButton = VRButton.createButton(renderer, {
+      requiredFeatures: ['local-floor'],
+      optionalFeatures: ['hand-tracking', 'bounded-floor']
     });
-  } catch (e) {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
-  }
-  video.srcObject = stream;
-  await video.play();
-    const handLoop = async () => {
-    const now = performance.now();
-    if (hands && video.readyState >= 2 && now - lastHandSend > 35) {
-      lastHandSend = now;
-      await hands.send({ image: video });
+    document.body.appendChild(vrButton);
+
+    const statusEl = document.getElementById('status');
+
+    // --- Lighting ---
+    const hemiLight = new THREE.HemisphereLight(0x9ec5ff, 0x1b243b, 0.9);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.4);
+    dirLight.position.set(3, 6, 4);
+    dirLight.castShadow = true;
+    scene.add(dirLight);
+
+    // --- Lobby Environment ---
+    const floor = new THREE.Mesh(
+      new THREE.CircleGeometry(8, 64),
+      new THREE.MeshStandardMaterial({ color: 0x182238, roughness: 0.65, metalness: 0.15 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    const grid = new THREE.GridHelper(14, 28, 0x3b66b5, 0x1f3159);
+    grid.position.y = 0.002;
+    scene.add(grid);
+
+    // Pedestal Table in front of user
+    const table = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.65, 0.55, 0.85, 32),
+      new THREE.MeshStandardMaterial({ color: 0x243456, roughness: 0.4, metalness: 0.3 })
+    );
+    table.position.set(0, 0.425, -0.85);
+    table.receiveShadow = true;
+    table.castShadow = true;
+    scene.add(table);
+
+    // --- Grabbable Objects ---
+    const grabbables = [];
+    const orbConfigs = [
+      { color: 0xff5f7e, pos: [-0.28, 1.02, -0.82] },
+      { color: 0x4be3ac, pos: [0.0,   1.02, -0.88] },
+      { color: 0x62a8ff, pos: [0.28,  1.02, -0.82] }
+    ];
+
+    orbConfigs.forEach((cfg) => {
+      const mesh = new THREE.Mesh(
+        new THREE.IcosahedronGeometry(0.085, 2),
+        new THREE.MeshStandardMaterial({
+          color: cfg.color,
+          emissive: cfg.color,
+          emissiveIntensity: 0.25,
+          roughness: 0.25,
+          metalness: 0.2
+        })
+      );
+      mesh.position.set(...cfg.pos);
+      mesh.castShadow = true;
+      mesh.userData.velocity = new THREE.Vector3();
+      mesh.userData.grabbedBy = null;
+      scene.add(mesh);
+      grabbables.push(mesh);
+    });
+
+    // --- Interactive Poke Button ---
+    const buttonBase = new THREE.Mesh(
+      new THREE.BoxGeometry(0.22, 0.04, 0.14),
+      new THREE.MeshStandardMaterial({ color: 0x11192c })
+    );
+    buttonBase.position.set(0, 0.87, -0.62);
+    scene.add(buttonBase);
+
+    const pokeButton = new THREE.Mesh(
+      new THREE.BoxGeometry(0.18, 0.04, 0.10),
+      new THREE.MeshStandardMaterial({ color: 0xffb84d, emissive: 0xff8c00, emissiveIntensity: 0.35 })
+    );
+    pokeButton.position.set(0, 0.90, -0.62);
+    scene.add(pokeButton);
+
+    const themes = [
+      { bg: 0x0c1326, hemi: 0x9ec5ff, label: 'Night Sky' },
+      { bg: 0x1a1026, hemi: 0xff9ec7, label: 'Sunset Lounge' },
+      { bg: 0x0d2124, hemi: 0x7ef2d9, label: 'Aurora Oasis' }
+    ];
+    let themeIdx = 0;
+    let lastPokeTime = 0;
+
+    // --- Hand Tracking & Controller Setup ---
+    const handModelFactory = new XRHandModelFactory();
+    const controllerModelFactory = new XRControllerModelFactory();
+
+    const hands = [];
+    const PINCH_START_DIST = 0.022; // 2.2 cm hysteresis start
+    const PINCH_END_DIST   = 0.036; // 3.6 cm hysteresis release
+    const GRAB_RADIUS      = 0.13;  // 13 cm grab radius
+
+    for (let i = 0; i < 2; i++) {
+      // Standard controller grip fallback (visible if hand tracking is inactive)
+      const controllerGrip = renderer.xr.getControllerGrip(i);
+      controllerGrip.add(controllerModelFactory.createControllerModel(controllerGrip));
+      scene.add(controllerGrip);
+
+      // Hand tracking space & articulated mesh
+      const hand = renderer.xr.getHand(i);
+      const handModel = handModelFactory.createHandModel(hand, 'mesh');
+      hand.add(handModel);
+      scene.add(hand);
+
+      // Visual pinch cursor at midpoint between thumb-tip and index-finger-tip
+      const cursor = new THREE.Mesh(
+        new THREE.SphereGeometry(0.012, 16, 16),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 })
+      );
+      cursor.visible = false;
+      scene.add(cursor);
+
+      const state = {
+        index: i,
+        hand,
+        cursor,
+        isPinching: false,
+        pinchPoint: new THREE.Vector3(),
+        prevPinchPoint: new THREE.Vector3(),
+        smoothedPinch: new THREE.Vector3(),
+        velocity: new THREE.Vector3(),
+        grabbedObject: null,
+        grabOffset: new THREE.Vector3(),
+        indexTipPos: new THREE.Vector3()
+      };
+
+      // Native WebXR pinch events (also supported alongside joint-distance fallback)
+      hand.addEventListener('pinchstart', () => startPinch(state));
+      hand.addEventListener('pinchend', () => endPinch(state));
+      hand.addEventListener('connected', (e) => {
+        if (e.data && e.data.hand) {
+          statusEl.textContent = 'Status: Hand Tracking Active';
+        }
+      });
+
+      hands.push(state);
     }
-    requestAnimationFrame(handLoop);
-  };
-  handLoop();
- 
-}
 
-document.getElementById('start').addEventListener('click', async () => {
-  const st = document.getElementById('status');
-       
-  try {
-    try { await screen.orientation.lock('landscape'); } catch (e) {}
-    try { await document.documentElement.requestFullscreen(); } catch (e) {}
-    if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) {
-      if (await DeviceOrientationEvent.requestPermission() !== 'granted') throw new Error('Нет доступа к гироскопу');
-    }
-          document.getElementById('panel').style.display = 'none';
-      baseYaw = rawYaw;
-      menuYaw = 0;
-      menuPitch = 0;
-      try { await startCamera(); } catch (e) {}
-   
-  } catch (err) {
-    st.textContent = 'Ошибка: ' + err.message;
-  }
-});
+    function startPinch(state) {
+      if (state.isPinching) return;
+      state.isPinching = true;
+      state.cursor.material.color.setHex(0x4be3ac);
+      state.cursor.scale.setScalar(1.35);
 
-/* ===== ОТРИСОВКА ОДНОГО ГЛАЗА (СТЕРЕО) ===== */
-function drawRoundRect(c, x, y, w, h, r) {
-  c.beginPath();
-  if (c.roundRect) {
-    c.roundRect(x, y, w, h, r);
-  } else {
-    c.rect(x, y, w, h);
-  }
-}
- 
-function renderEye(eyeX, eyeW, eyeH, ipdOffset, dt) {
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(eyeX, 0, eyeW, eyeH);
-  ctx.clip();
-
-  // 1. Фон с задней камеры на весь глаз
-  if (video.readyState >= 2) {
-    const vw = video.videoWidth || 1280;
-    const vh = video.videoHeight || 720;
-    const scale = Math.max(eyeW / vw, eyeH / vh);
-    const dw = vw * scale;
-    const dh = vh * scale;
-    ctx.drawImage(video, eyeX + (eyeW - dw) / 2 + ipdOffset * 0.4, (eyeH - dh) / 2, dw, dh);
-  } else {
-    ctx.fillStyle = '#070b1d';
-    ctx.fillRect(eyeX, 0, eyeW, eyeH);
-  }
-
-  // 2. Вычисляем смещение 3D-меню в пространстве относительно взгляда
-  let dYaw = (rawYaw - baseYaw);
-  while (dYaw > 180) dYaw -= 360;
-  while (dYaw < -180) dYaw += 360;
-
-  if (isDraggingMenu) {
-    menuYaw = -dYaw;
-    menuPitch = rawPitch;
-  }
-
-  const pxPerDeg = eyeW / 70; // Поле зрения ~70 градусов
-  const centerX = eyeX + eyeW / 2 + (menuYaw + dYaw) * pxPerDeg + ipdOffset;
-  const centerY = eyeH / 2 + (menuPitch - rawPitch) * pxPerDeg;
-
-  const winW = Math.min(eyeW * 0.78, 520);
-  const winH = winW * 0.56;
-  const wx = centerX - winW / 2;
-  const wy = centerY - winH / 2;
-
-  // Координаты прицела (центр глаза)
-  const gx = eyeX + eyeW / 2;
-  const gy = eyeH / 2;
-
-  let currentHover = null;
-
-  // 3. Рисуем верхние вкладки
-  const tabW = (winW - 24) / 3;
-  const tabH = winH * 0.16;
-  const tabY = wy - tabH - 10;
-
-  TABS.forEach((t, i) => {
-    const tx = wx + i * (tabW + 12);
-    const isHit = gx >= tx && gx <= tx + tabW && gy >= tabY && gy <= tabY + tabH;
-    if (isHit) currentHover = 'tab_' + t.id;
-
-    const isSel = activeTab === t.id;
-    ctx.fillStyle = isSel ? '#68e8ff' : (isHit ? 'rgba(45, 62, 115, 0.95)' : 'rgba(12, 18, 40, 0.88)');
-    drawRoundRect(ctx, tx, tabY, tabW, tabH, 12);
-    ctx.fill();
-
-    ctx.fillStyle = isSel ? '#08101f' : '#ffffff';
-    ctx.font = `bold ${Math.round(tabH * 0.42)}px system-ui`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(t.title, tx + tabW / 2, tabY + tabH / 2);
-  });
-
-  // 4. Главное окно меню
-  ctx.fillStyle = 'rgba(10, 15, 34, 0.86)';
-  drawRoundRect(ctx, wx, wy, winW, winH, 20);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(104, 232, 255, 0.5)';
-  ctx.lineWidth = 2;
-  ctx.stroke();
-
-  // Заголовок и статус внутри окна
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'alphabetic';
-  ctx.fillStyle = '#68e8ff';
-  ctx.font = 'bold ' + Math.round(winH * 0.09) + 'px system-ui';
-  const titleMap = { games: 'ИГРЫ', apps: 'ПРИЛОЖЕНИЯ', settings: 'НАСТРОЙКИ' };
-  ctx.fillText(titleMap[activeTab], wx + 20, wy + winH * 0.15);
-
-  ctx.fillStyle = '#b9c6ea';
-  ctx.font = Math.round(winH * 0.055) + 'px system-ui';
-  ctx.fillText(statusLine, wx + 20, wy + winH * 0.24);
-
-  // 5. Три карточки внутри вкладки
-  const cardW = (winW - 60) / 3;
-  const cardH = winH * 0.58;
-  const cardY = wy + winH * 0.32;
-
-  CARDS[activeTab].forEach((label, idx) => {
-    const cx = wx + 20 + idx * (cardW + 10);
-    const isHit = gx >= cx && gx <= cx + cardW && gy >= cardY && gy <= cardY + cardH;
-    if (isHit) currentHover = 'card_' + idx;
-
-    ctx.fillStyle = isHit ? 'rgba(65, 88, 204, 0.95)' : 'rgba(34, 46, 90, 0.9)';
-    drawRoundRect(ctx, cx, cardY, cardW, cardH, 14);
-    ctx.fill();
-    ctx.strokeStyle = isHit ? '#8dffb0' : 'rgba(255,255,255,0.18)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold ' + Math.round(cardH * 0.12) + 'px system-ui';
- ctx.textAlign = 'center';
-ctx.fillText(label, cx + cardW / 2, cardY + cardH * 0.48);
-ctx.fillStyle = '#8dffb0';
-ctx.font = Math.round(cardH * 0.09) + 'px system-ui';
-ctx.fillText('Навести взгляд', cx + cardW / 2, cardY + cardH * 0.68);
-});
-// 6. Нижняя полоска-ручка для перетаскивания меню
-const barW = winW * 0.45;
-const barH = 18;
-const barX = centerX - barW / 2;
-const barY = wy + winH + 12;
-const barHit = gx >= barX - 15 && gx <= barX + barW + 15 && gy >= barY - 10 && gy <= barY + barH + 10;
-if (barHit) currentHover = 'drag_bar';
-ctx.fillStyle = isDraggingMenu ? '#ff7ad9' : (barHit ? '#68e8ff' : 'rgba(255, 255, 255, 0.8)');
-drawRoundRect(ctx, barX, barY, barW, barH, 9);
-ctx.fill();
-// Обновляем таймер наведения (считаем только для левого глаза, чтобы не дублировать)
-if (eyeX === 0) {
-if (currentHover) {
-if (hoverId !== currentHover) {
-hoverId = currentHover;
-hoverProgress = 0;
-}
-hoverProgress += dt;
-if (hoverProgress >= 1.0) {
-triggerButton(hoverId);
-hoverProgress = -0.5; // Небольшая пауза после срабатывания
-}
-} else {
-hoverId = null;
-hoverProgress = 0;
-}
-}
-// 7. Прицел в центре глаза с индикатором загрузки нажатия
-ctx.beginPath();
-ctx.arc(gx, gy, 8, 0, Math.PI * 2);
-ctx.strokeStyle = 'rgba(255,255,255,0.85)';
-ctx.lineWidth = 2.5;
-ctx.stroke();
-if (hoverProgress > 0) {
-ctx.beginPath();
-ctx.arc(gx, gy, 13, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(hoverProgress, 1));
-ctx.strokeStyle = '#68e8ff';
-ctx.lineWidth = 3.5;
-ctx.stroke();
-}
-ctx.restore();
-}
-   // 8. Отрисовка скелетов рук и взаимодействие пальцами
-  detectedHands.forEach((lm, hIdx) => {
-    const pts = lm.map(p => ({
-      x: eyeX + p.x * eyeW + ipdOffset * 0.6,
-      y: p.y * eyeH
-    }));
-
-    // Кости
-    ctx.strokeStyle = '#8dffb0';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    HAND_LINKS.forEach(pair => {
-      const a = pts[pair[0]], b = pts[pair[1]];
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
-    });
-    ctx.stroke();
-
-    // Суставы и кончики пальцев
-    pts.forEach((pt, idx) => {
-      const isTip = [4, 8, 12, 16, 20].includes(idx);
-      ctx.beginPath();
-      ctx.arc(pt.x, pt.y, isTip ? 6 : 3.5, 0, Math.PI * 2);
-      ctx.fillStyle = isTip ? '#68e8ff' : '#ffffff';
-      ctx.fill();
-    });
-
-    // Жест щипка (большой 4 + указательный 8) и нажатие указательным (только для левого глаза)
-    if (eyeX === 0) {
-      const palm = Math.hypot(lm[0].x - lm[9].x, lm[0].y - lm[9].y);
-      const pinch = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y) < palm * 0.38;
-      const tip = pts[8];
-
-      // Перетаскивание меню щипком, если рука рядом с окном
-      if (pinch && tip.x >= wx - 40 && tip.x <= wx + winW + 40 && tip.y >= wy - 60 && tip.y <= wy + winH + 60) {
-        menuYaw = (tip.x - (eyeX + eyeW / 2) - ipdOffset) / pxPerDeg - dYaw;
-        menuPitch = (tip.y - eyeH / 2) / pxPerDeg + rawPitch;
+      // Find nearest grabbable object
+      let nearest = null;
+      let minDist = GRAB_RADIUS;
+      for (const obj of grabbables) {
+        const d = state.smoothedPinch.distanceTo(obj.position);
+        if (d < minDist) {
+          minDist = d;
+          nearest = obj;
+        }
       }
 
-      // Нажатие указательным пальцем на вкладки и карточки
-      TABS.forEach((t, i) => {
-        const tx = wx + i * (tabW + 12);
-        if (tip.x >= tx && tip.x <= tx + tabW && tip.y >= tabY && tip.y <= tabY + tabH && hoverProgress >= 0) {
-          triggerButton('tab_' + t.id);
-          hoverProgress = -0.6;
+      if (nearest) {
+        // Transfer ownership if grabbed by other hand
+        if (nearest.userData.grabbedBy && nearest.userData.grabbedBy !== state) {
+          nearest.userData.grabbedBy.grabbedObject = null;
         }
-      });
-      CARDS[activeTab].forEach((label, idx) => {
-        const cx = wx + 20 + idx * (cardW + 10);
-        if (tip.x >= cx && tip.x <= cx + cardW && tip.y >= cardY && tip.y <= cardY + cardH && hoverProgress >= 0) {
-          triggerButton('card_' + idx);
-          hoverProgress = -0.6;
-        }
-      });
+        state.grabbedObject = nearest;
+        nearest.userData.grabbedBy = state;
+        nearest.userData.velocity.set(0, 0, 0);
+        state.grabOffset.copy(nearest.position).sub(state.smoothedPinch);
+      }
     }
-  });
- ctx.restore();
-                  
-let lastTime = performance.now();
-function loop(now) {
-requestAnimationFrame(loop);
-const dt = (now - lastTime) / 1000;
-lastTime = now;
-const w = canvas.width;
-const h = canvas.height;
-ctx.clearRect(0, 0, w, h);
-renderEye(0, w / 2, h, -14, dt);      // Левый глаз
-renderEye(w / 2, w / 2, h, 14, dt);   // Правый глаз
-}
-requestAnimationFrame(loop);
- </script>
+
+    function endPinch(state) {
+      if (!state.isPinching) return;
+      state.isPinching = false;
+      state.cursor.material.color.setHex(0xffffff);
+      state.cursor.scale.setScalar(1.0);
+
+      if (state.grabbedObject) {
+        const obj = state.grabbedObject;
+        // Apply throw inertia
+        obj.userData.velocity.copy(state.velocity).clampLength(0, 4.5);
+        obj.userData.grabbedBy = null;
+        state.grabbedObject = null;
+      }
+    }
+
+    // --- Per-Frame Hand Joint Processing ---
+    const tmpThumb = new THREE.Vector3();
+    const tmpIndex = new THREE.Vector3();
+    const tmpMid   = new THREE.Vector3();
+
+    function updateHands(dt) {
+      const now = performance.now();
+
+      for (const state of hands) {
+        const joints = state.hand.joints;
+        const thumbTip = joints && joints['thumb-tip'];
+        const indexTip = joints && joints['index-finger-tip'];
+
+        if (!thumbTip || !indexTip || !thumbTip.visible || !indexTip.visible) {
+          state.cursor.visible = false;
+          if (state.isPinching) endPinch(state);
+          continue;
+        }
+
+        thumbTip.getWorldPosition(tmpThumb);
+        indexTip.getWorldPosition(tmpIndex);
+        state.indexTipPos.copy(tmpIndex);
+
+        // Compute pinch midpoint & exponential smoothing to eliminate jitter
+        tmpMid.addVectors(tmpThumb, tmpIndex).multiplyScalar(0.5);
+        if (!state.cursor.visible) {
+          state.smoothedPinch.copy(tmpMid);
+          state.prevPinchPoint.copy(tmpMid);
+        } else {
+          const alpha = 1 - Math.exp(-32 * dt); // Frame-rate independent low-pass filter
+          state.prevPinchPoint.copy(state.smoothedPinch);
+          state.smoothedPinch.lerp(tmpMid, alpha);
+        }
+
+        // Instantaneous hand velocity for throwing
+        if (dt > 0.0001) {
+          const instVel = tmpMid.subVectors(state.smoothedPinch, state.prevPinchPoint).divideScalar(dt);
+          state.velocity.lerp(instVel, 0.35);
+        }
+
+        state.cursor.visible = true;
+        state.cursor.position.copy(state.smoothedPinch);
+
+        // Distance-based pinch with hysteresis (reliable across Quest, Vision Pro, Pico)
+        const pinchDist = tmpThumb.distanceTo(tmpIndex);
+        if (!state.isPinching && pinchDist < PINCH_START_DIST) {
+          startPinch(state);
+        } else if (state.isPinching && pinchDist > PINCH_END_DIST) {
+          endPinch(state);
+        }
+
+        // Move grabbed object smoothly
+        if (state.grabbedObject) {
+          const targetPos = tmpMid.copy(state.smoothedPinch).add(state.grabOffset);
+          state.grabbedObject.position.lerp(targetPos, 0.65);
+        }
+
+        // Poke interaction with button using index fingertip
+        const distToButton = state.indexTipPos.distanceTo(pokeButton.position);
+        if (distToButton < 0.075 && now - lastPokeTime > 500) {
+          lastPokeTime = now;
+          themeIdx = (themeIdx + 1) % themes.length;
+          const t = themes[themeIdx];
+          scene.background.setHex(t.bg);
+          scene.fog.color.setHex(t.bg);
+          hemiLight.color.setHex(t.hemi);
+          pokeButton.position.y = 0.885;
+          statusEl.textContent = `Theme: ${t.label}`;
+          setTimeout(() => { pokeButton.position.y = 0.90; }, 160);
+        }
+      }
+    }
+
+    // --- Simple Physics for Released Orbs ---
+    function updatePhysics(dt) {
+      for (const obj of grabbables) {
+        if (obj.userData.grabbedBy) continue;
+        const vel = obj.userData.velocity;
+        if (vel.lengthSq() > 0.0001) {
+          vel.y -= 9.8 * dt * 0.45; // Gentle low-gravity float
+          obj.position.addScaledVector(vel, dt);
+          vel.multiplyScalar(Math.pow(0.25, dt)); // Air damping
+
+          // Keep above tabletop / floor
+          const minY = (Math.hypot(obj.position.x, obj.position.z + 0.85) < 0.65) ? 0.935 : 0.085;
+          if (obj.position.y < minY) {
+            obj.position.y = minY;
+            vel.y = Math.abs(vel.y) * 0.4;
+            vel.x *= 0.7;
+            vel.z *= 0.7;
+          }
+        }
+        obj.rotation.y += dt * 0.6;
+      }
+    }
+
+    // --- Resize & Render Loop ---
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    const clock = new THREE.Clock();
+    renderer.setAnimationLoop(() => {
+      const dt = Math.min(clock.getDelta(), 0.05);
+      updateHands(dt);
+      updatePhysics(dt);
+      renderer.render(scene, camera);
+    });
+  </script>
 </body>
 </html>
-
