@@ -45,6 +45,10 @@
 </div>
 
 <script>
+ window.onerror = (msg, url, line) => {
+  document.getElementById('status').textContent = 'Ошибка в строке ' + line + ': ' + msg;
+};
+ 
 const HANDS_BASE = ['https:/', 'cdn.jsdelivr.net', 'npm/@mediapipe/hands@0.4.1675469240'].join('/');
  const THREE_URL = HANDS_BASE.replace('@mediapipe/hands@0.4.1675469240', 'three@0.128.0/build/three.min.js');
 const s1 = document.createElement('script');
