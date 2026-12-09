@@ -44,8 +44,9 @@
 </div>
 
 <script>
-const THREE_URL = ['https:/', 'https://cloudflare.com', 'ajax/libs/three.js/r128/three.min.js'].join('/');
 const HANDS_BASE = ['https:/', 'cdn.jsdelivr.net', 'npm/@mediapipe/hands@0.4.1675469240'].join('/');
+const THREE_URL = HANDS_BASE.replace('@mediapipe/hands@0.4.1675469240', 'three@0.128.0/build/three.min.js');
+ 
 
 function loadScript(src) {
   return new Promise((res, rej) => {
