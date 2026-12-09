@@ -146,18 +146,19 @@ async function startCamera() {
 
 document.getElementById('start').addEventListener('click', async () => {
   const st = document.getElementById('status');
+       
   try {
     try { await screen.orientation.lock('landscape'); } catch (e) {}
     try { await document.documentElement.requestFullscreen(); } catch (e) {}
     if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) {
       if (await DeviceOrientationEvent.requestPermission() !== 'granted') throw new Error('Нет доступа к гироскопу');
     }
-    st.textContent = 'Включаю камеру...';
-    await startCamera();
-    baseYaw = rawYaw;
-    menuYaw = 0;
-    menuPitch = 0;
-    document.getElementById('panel').style.display = 'none';
+          document.getElementById('panel').style.display = 'none';
+      baseYaw = rawYaw;
+      menuYaw = 0;
+      menuPitch = 0;
+      try { await startCamera(); } catch (e) {}
+   
   } catch (err) {
     st.textContent = 'Ошибка: ' + err.message;
   }
