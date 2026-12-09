@@ -284,7 +284,7 @@ function renderEye(eyeX, eyeW, eyeH, ipdOffset, dt) {
  ctx.textAlign = 'center';
 ctx.fillText(label, cx + cardW / 2, cardY + cardH * 0.48);
 ctx.fillStyle = '#8dffb0';
-ctx.font = ${Math.round(cardH * 0.09)}px system-ui;
+ctx.font = Math.round(cardH * 0.09) + 'px system-ui';
 ctx.fillText('Навести взгляд', cx + cardW / 2, cardY + cardH * 0.68);
 });
 // 6. Нижняя полоска-ручка для перетаскивания меню
