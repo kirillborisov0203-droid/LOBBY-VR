@@ -28,14 +28,14 @@
 <body>
 <canvas id="c"></canvas>
 <video id="video" autoplay playsinline muted></video>
-<div id="rotate">Поверни телефон горизонтально</div>
+<div id="rotate">Повернуть телефон горизонтально</div>
 <div id="hud">
   <div class="pill">Кристаллы: <b id="score">0</b> / 8</div>
   <div class="pill" id="handsState">Руки: выключены</div>
 </div>
 <div id="panel">
   <h1>Домашнее VR-лобби</h1>
-  <p>Телефон горизонтально, кнопкой громкости вниз. Смотри прямо на ТВ и жми кнопку. Влево — влево, вправо — вправо, вверх — вверх, вниз — вниз.</p>
+  <p>Телефон горизонтально, прижмите крышку вниз. Посмотрите прямо на ТВ и кнопку ЖМИ. Влево — влево, вправо — вправо, вверх — вверх, вниз — вниз.</p>
   <button id="start">ЗАПУСТИТЬ И ЦЕНТРИРОВАТЬ</button>
   <div class="row">
     <button id="rMinus">Поворот картинки -90</button>
@@ -46,29 +46,29 @@
 </div>
 
 <script>
-const canvas=document.getElementById('c');
-const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({canvas, antialias: true});
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 renderer.outputEncoding=THREE.sRGBEncoding;
 
-const scene=new THREE.Scene();
+const scene = new THREE.Scene();
 scene.background=new THREE.Color(0x070b1d);
 
-const camera=new THREE.PerspectiveCamera(74,1,0.01,100);
-const player=new THREE.Object3D();
+const camera = new THREE.PerspectiveCamera(74, 1, 0.01, 100);
+const player = new THREE.Object3D();
 player.position.set(0,1.55,3.4);
 player.add(camera);
 scene.add(player);
 scene.add(new THREE.AmbientLight(0xffffff,0.65));
-const light=new THREE.PointLight(0x8f7bff,1.4,20);
+const light = new THREE.PointLight(0x8f7bff, 1.4, 20);
 light.position.set(0,3.4,0); scene.add(light);
 
 function box(w,h,d,color,x,y,z){
-  const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshStandardMaterial({color,roughness:.82}));
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({color, roughness: .82}));
   m.position.set(x,y,z); scene.add(m); return m;
 }
 function plane(w,h,color,x,y,z,rx=-Math.PI/2,ry=0){
-  const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshStandardMaterial({color,roughness:.9,side:THREE.DoubleSide}));
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ color, roughness: .9, side: THREE.DoubleSide }));
   m.position.set(x,y,z); m.rotation.x=rx; m.rotation.y=ry; scene.add(m); return m;
 }
 plane(14,.02,14,0x1b2140,0,0);
@@ -87,25 +87,74 @@ const tvScreen=plane(2.95,1.5,0x123c79,0,2.05,-3.83,0);
 tvScreen.material.emissive=new THREE.Color(0x0b2f66);
 
 const crystals=[];
-const crystalGeo=new THREE.OctahedronGeometry(0.24,0);
+const crystalGeo = new THREE.OctahedronGeometry(0.24, 0);
 for(let i=0;i<8;i++){
-  const c=new THREE.Mesh(crystalGeo,new THREE.MeshStandardMaterial({color:0x75f4ff,emissive:0x0077ff,roughness:.2,metalness:.4}));
+  const c = new THREE.Mesh(crystalGeo, new THREE.MeshStandardMaterial({color: 0x75f4ff, emissive: 0x0077ff, roughness: .2, metalness: .4}));
   const a=i/8*Math.PI*2;
   c.position.set(Math.cos(a)*2.8,1.25+Math.sin(i*1.7)*.35,Math.sin(a)*2.2-0.7);
   c.userData={baseY:c.position.y,taken:false};
   c.frustumCulled=false; scene.add(c); crystals.push(c);
 }
-const gaze=new THREE.Mesh(new THREE.RingGeometry(0.025,0.04,32),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.9,side:THREE.DoubleSide,depthTest:false}));
+const gaze = new THREE.Mesh(new THREE.RingGeometry(0.025, 0.04, 32), new THREE.MeshBasicMaterial({color: 0xffffff, transparent: true, opacity: .9, side: THREE.DoubleSide, depthTest: false}));
 gaze.position.set(0,0,-1); gaze.frustumCulled=false; camera.add(gaze);
 
-const handCursor=new THREE.Mesh(new THREE.SphereGeometry(0.055,20,20),new THREE.MeshBasicMaterial({color:0x8dffb0,depthTest:false}));
-handCursor.visible=false; handCursor.frustumCulled=false; camera.add(handCursor);
+/* ===== 3D-РУКИ (21 СУСТАВ + КОСТИ ДЛЯ 2 РУКОВ) ===== */
+const HAND_CONNECTIONS = [
+  [0,1],[1,2],[2,3],[3,4],
+  [0,5],[5,6],[6,7],[7,8],
+  [5,9],[9,10],[10,11],[11,12],
+  [9,13],[13,14],[14,15],[15,16],
+  [13,17],[0,17],[17,18],[18,19],[19,20]
+];
 
-const zee=new THREE.Vector3(0,0,1);
-const euler=new THREE.Euler();
-const q0=new THREE.Quaternion();
-const q1=new THREE.Quaternion(-Math.sqrt(0.5),0,0,Math.sqrt(0.5));
-let quat=new THREE.Quaternion();
+function createHandVisual() {
+  const group = new THREE.Group();
+  group.visible = false;
+  camera.add(group);
+
+  const jointMat = new THREE.MeshBasicMaterial({color: 0x68e8ff, depthTest: false});
+  const tipMat = new THREE.MeshBasicMaterial({color: 0xffffff, depthTest: false});
+  const boneMat = new THREE.MeshBasicMaterial({color: 0x3b82f6, depthTest: false});
+
+  const joints = [];
+  for (let i = 0; i < 21; i++) {
+    const isTip = (i === 4 || i === 8 || i === 12 || i === 16 || i === 20);
+    const radius = isTip ? 0.016 : (i === 0 ? 0.022 : 0.012);
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 12, 12), isTip ? tipMat : jointMat);
+    mesh.frustumCulled = false;
+    group.add(mesh);
+    joints.push(mesh);
+  }
+
+  const bones = [];
+  const cylGeo = new THREE.CylinderGeometry(0.006, 0.006, 1, 8);
+  cylGeo.translate(0, 0.5, 0);
+  cylGeo.rotateX(Math.PI / 2);
+
+  for (let i = 0; i < HAND_CONNECTIONS.length; i++) {
+    const mesh = new THREE.Mesh(cylGeo, boneMat);
+    mesh.frustumCulled = false;
+    group.add(mesh);
+    bones.push(mesh);
+  }
+
+  return {
+    группа, суставы, кости, jointMat, boneMat,
+    сглаженный: Array.from({length: 21}, () => null),
+    pinch: false,
+    pinchPos: new THREE.Vector3(),
+    lostFrames: 0
+  };
+}
+
+const handRigs = [createHandVisual(), createHandVisual()];
+
+/* ===== ГИРОСКОП И ОРИЕНТАЦИЯ ===== */
+const zee = new THREE.Vector3(0,0,1);
+const euler = new THREE.Euler();
+const q0 = new THREE.Quaternion();
+const q1 = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5));
+let quat = new THREE.Quaternion();
 let calibInv=null;
 let rollFix=0;
 
@@ -113,16 +162,16 @@ function setOrientation(alpha,beta,gamma,orientDeg){
   euler.set(THREE.MathUtils.degToRad(beta), THREE.MathUtils.degToRad(alpha), THREE.MathUtils.degToRad(-gamma), 'YXZ');
   quat.setFromEuler(euler);
   quat.multiply(q1);
-  quat.multiply(q0.setFromAxisAngle(zee, THREE.MathUtils.degToRad(-orientDeg + rollFix)));
+  quat.multiply(q0.setFromAxisAngle(zee, THREE.MathUtils.degToRad(-orientDeg +rollFix)));
 }
 function getOrient(){
   if(screen.orientation && typeof screen.orientation.angle==='number') return screen.orientation.angle;
   return window.orientation||0;
 }
 window.addEventListener('deviceorientation',e=>{
-  if(e.alpha===null) return;
+  Если e.alpha === null, то возвращаем значение;
   const o=getOrient();
-  document.getElementById('debug').textContent='orient: '+o+'  alpha: '+Math.round(e.alpha)+' beta: '+Math.round(e.beta)+' gamma: '+Math.round(e.gamma)+' rollFix: '+rollFix;
+  document.getElementById('debug').textContent='orient: '+o+' альфа: '+Math.round(e.alpha)+' бета: '+Math.round(e.beta)+' гамма: '+Math.round(e.gamma)+'rollFix: '+rollFix;
   setOrientation(e.alpha,e.beta,e.gamma,o);
   if(calibInv){
     player.quaternion.copy(calibInv).multiply(quat);
@@ -131,38 +180,92 @@ window.addEventListener('deviceorientation',e=>{
 document.getElementById('rMinus').onclick=()=>{rollFix-=90; calibInv=null;};
 document.getElementById('rPlus').onclick=()=>{rollFix+=90; calibInv=null;};
 
-let handLocal=null, pinch=false, lastSend=0;
+/* ===== ТРЕКИНГ РУК (УЛУЧШЕННЫЙ, С ГЛУБИНОЙ И СКЕЛЕТОМ) ===== */
+let lastSend=0;
 const video=document.getElementById('video');
-let hands=null;
-if(typeof Hands!=='undefined'){
-  hands=new Hands({locateFile:f=>`https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${f}`});
-  hands.setOptions({maxNumHands:1,modelComplexity:1,minDetectionConfidence:.5,minTrackingConfidence:.5});
-  hands.onResults(r=>{
-    document.getElementById('handsState').textContent=r.multiHandLandmarks?.length?'Руки: видны':'Руки: не видны';
-    if(!r.multiHandLandmarks?.length){handLocal=null;handCursor.visible=false;return;}
-    const p=r.multiHandLandmarks[0];
-    const target=new THREE.Vector3((p[8].x-.5)*1.6, -(p[8].y-.5)*1.1, -1.2);
-    if(!handLocal) handLocal=target;
-    else handLocal.lerp(target,0.35);
-    pinch=Math.hypot(p[4].x-p[8].x,p[4].y-p[8].y)<.05;
-    handCursor.position.copy(handLocal);
-    handCursor.material.color.set(pinch?0xff5252:0x8dffb0);
-    handCursor.visible=true;
-  });
-}
-async function startRearCamera(){
-  if(!hands) return;
+const hands = new Hands({locateFile:f =>`https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${f}`});
+hands.setOptions({
+  maxNumHands: 2,
+  Сложность модели: 1,
+  minDetectionConfidence: 0.55,
+  minTrackingConfidence: 0.55
+});
+
+hands.onResults(r=>{
+  const list = r.multiHandLandmarks || [];
+  document.getElementById('handsState').textContent = list.length? `Руки: ${list.length} в кадре` : 'Руки: не получилось';
+
+  for (let h = 0; h < 2; h++) {
+    const rig = handRigs[h];
+    const lm = list[h];
+
+    если (!lm) {
+      rig.lostFrames++;
+      if (rig.lostFrames > 6) {
+        rig.group.visible = false;
+        rig.pinch = false;
+        for (let i = 0; i < 21; i++) rig.smoothed[i] = null;
+      }
+      продолжить;
+    }
+
+    rig.lostFrames = 0;
+    rig.group.visible = true;
+
+    // Оценка глубины (Z) по внешнему размеру руки в кадре
+    const palmSize = Math.hypot(lm[0].x - lm[9].x, lm[0].y - lm[9].y);
+    const depthZ = THREE.MathUtils.clamp(-0.55 / Math.max(palmSize, 0.08) * 0.35, -2.6, -0.45);
+    const spreadX = Math.abs(depthZ) * 1.45;
+    const spreadY = Math.abs(depthZ) * 0.95;
+
+    for (let i = 0; i < 21; i++) {
+      const target = new THREE.Vector3(
+        (lm[i].x - 0.5) * spreadX,
+        -(lm[i].y - 0.5) * spreadY,
+        depthZ + (lm[i].z * 0.7)
+      );
+      если (!rig.smoothed[i]) {
+        rig.smoothed[i] = target;
+      } else {
+        rig.smoothed[i].lerp(target, 0.45);
+      }
+      rig.joints[i].position.copy(rig.smoothed[i]);
+    }
+
+    // Обновление костей между суставами
+    for (let b = 0; b < HAND_CONNECTIONS.length; b++) {
+      const [aIdx, bIdx] = HAND_CONNECTIONS[b];
+      const pA = rig.smoothed[aIdx];
+      const pB = rig.smoothed[bIdx];
+      const bone = rig.bones[b];
+      bone.position.copy(pA);
+      bone.lookAt(pB);
+      bone.scale.set(1, 1, pA.distanceTo(pB));
+    }
+
+    // Относительный щипок (кончик большого пальца 4 и кончик указательного 8)
+    const pinchDist = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y);
+    rig.pinch = pinchDist < palmSize * 0.36;
+    rig.pinchPos.copy(rig.smoothed[8]);
+
+    rig.jointMat.color.set(rig.pinch ? 0xff5252 : 0x68e8ff);
+    rig.boneMat.color.set(rig.pinch ? 0xff8a80 : 0x3b82f6);
+  }
+});
+
+асинхронная функция startRearCamera(){
   let stream;
   try{ stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{exact:'environment'},width:{ideal:640},height:{ideal:480}},audio:false}); }
   catch(e){ stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false}); }
   video.srcObject=stream; await video.play();
   const loop=async()=>{
-    const now=performance.now();
-    if(video.readyState>=2 && now-lastSend>33){ lastSend=now; await hands.send({image:video}); }
+    const now = performance.now();
+    if(video.readyState>=2 && now-lastSend>28){ lastSend=now; await hands.send({image:video}); }
     requestAnimationFrame(loop);
   };
   loop();
 }
+
 document.getElementById('start').addEventListener('click',async()=>{
   const s=document.getElementById('status');
   try{
@@ -171,22 +274,22 @@ document.getElementById('start').addEventListener('click',async()=>{
     if(typeof DeviceOrientationEvent!=='undefined' && DeviceOrientationEvent.requestPermission){
       if(await DeviceOrientationEvent.requestPermission()!=='granted') throw new Error('Датчики запрещены');
     }
-    s.textContent='Включаю заднюю камеру… Смотри на ТВ.';
-    try{ await startRearCamera(); }catch(camErr){ console.warn(camErr); }
-    const yawEuler=new THREE.Euler().setFromQuaternion(quat,'YXZ');
+    s.textContent='Включаю заднюю камеру… Смотрим на ТВ.';
+    try { await startRearCamera(); } catch (e) { console.warn(e); }
+    const yawEuler = new THREE.Euler().setFromQuaternion(quat, 'YXZ');
     calibInv=new THREE.Quaternion().setFromEuler(new THREE.Euler(0,-yawEuler.y,0,'YXZ'));
     document.getElementById('panel').style.display='none';
   }catch(err){ s.textContent='Ошибка: '+err.message; }
 });
 
-let score=0, gazeTarget=null, gazeTime=0;
-const raycaster=new THREE.Raycaster();
+пусть счет = 0, GazeTarget = NULL, GazeTime = 0;
+const raycaster = new THREE.Raycaster();
 function collect(o){
   if(o.userData.taken)return;
   o.userData.taken=true; scene.remove(o);
   score++; document.getElementById('score').textContent=score;
 }
-const clock=new THREE.Clock();
+const clock = new THREE.Clock();
 function resize(){ renderer.setSize(innerWidth,innerHeight,false); camera.aspect=(innerWidth/2)/innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize',resize); resize();
 function renderEye(offset){
@@ -204,14 +307,22 @@ function animate(){
   raycaster.setFromCamera({x:0,y:0},camera);
   const hit=raycaster.intersectObjects(crystals.filter(c=>!c.userData.taken))[0];
   if(hit){
-    if(gazeTarget!==hit.object){gazeTarget=hit.object;gazeTime=0;}
+    Если GazeTarget не равен hit.object, то GazeTarget равен hit.object; GazeTime равен 0;
     gazeTime+=dt; gaze.scale.setScalar(1+Math.min(gazeTime,1.5)*.35);
     if(gazeTime>1.5) collect(gazeTarget);
   }else{gazeTarget=null;gazeTime=0;gaze.scale.setScalar(1);}
-  if(handLocal && pinch){
-    const world=camera.localToWorld(handLocal.clone());
-    crystals.forEach(c=>{ if(!c.userData.taken && c.position.distanceTo(world)<.48) collect(c); });
+
+  // Сбор кристаллов любых из двух рук (щипком или касанием кончика переключателя)
+  for (let h = 0; h < 2; h++) {
+    const rig = handRigs[h];
+    if (rig.group.visible && rig.pinch) {
+      const world = camera.localToWorld(rig.pinchPos.clone());
+      crystals.forEach(c => {
+        if (!c.userData.taken && c.position.distanceTo(world) < 0.55) collect(c);
+      });
+    }
   }
+
   renderEye(0); renderEye(innerWidth/2);
 }
 animate();
