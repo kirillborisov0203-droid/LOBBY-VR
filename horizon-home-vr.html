@@ -36,16 +36,27 @@
 <div id="panel">
   <h1>Домашнее VR-лобби</h1>
   <p>Телефон горизонтально, кнопкой громкости вниз. Смотри прямо на ТВ и жми кнопку. Влево — влево, вправо — вправо, вверх — вверх, вниз — вниз.</p>
-  <button id="start" type="button">ЗАПУСТИТЬ И ЦЕНТРИРОВАТЬ</button>
+  <button id="start" onclick="window.startVR && window.startVR()">ЗАПУСТИТЬ И ЦЕНТРИРОВАТЬ</button>
   <div class="row">
-    <button id="rMinus" type="button">Поворот картинки -90</button>
-    <button id="rPlus" type="button">Поворот картинки +90</button>
+    <button id="rMinus">Поворот картинки -90</button>
+    <button id="rPlus">Поворот картинки +90</button>
   </div>
-  <div id="status">Нажмите кнопку.</div>
-  <div id="debug">orient: -</div>
+  <div id="status">Готово к запуску...</div>
+  <div id="debug">orient: ожидание датчиков...</div>
 </div>
 
 <script>
+const statusEl = document.getElementById('status');
+const debugEl = document.getElementById('debug');
+
+window.onerror = function(msg, url, line) {
+  statusEl.textContent = 'Ошибка JS: ' + msg + ' (стр. ' + line + ')';
+};
+
+if (typeof THREE === 'undefined') {
+  statusEl.textContent = 'Ошибка: Three.js не загрузился (проверь интернет/CDN)';
+}
+
 const canvas=document.getElementById('c');
 const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
@@ -101,18 +112,23 @@ gaze.position.set(0,0,-1); gaze.frustumCulled=false; camera.add(gaze);
 const handCursor=new THREE.Mesh(new THREE.SphereGeometry(0.055,20,20),new THREE.MeshBasicMaterial({color:0x8dffb0,depthTest:false}));
 handCursor.visible=false; handCursor.frustumCulled=false; camera.add(handCursor);
 
-/* ===== ГИРОСКОП ТЕЛЕФОНА (DeviceOrientationControls математика) ===== */
+/* ===== ГИРОСКОП И ОРИЕНТАЦИЯ (Three.js DeviceOrientationControls стандарт) ===== */
 const zee=new THREE.Vector3(0,0,1);
 const euler=new THREE.Euler();
 const q0=new THREE.Quaternion();
 const q1=new THREE.Quaternion(-Math.sqrt(0.5),0,0,Math.sqrt(0.5));
 let quat=new THREE.Quaternion();
-let calibInv=null;
+let calibInv=new THREE.Quaternion();
 let rollFix=0;
-let gyroActive=false;
+let vrStarted=false;
 
 function setOrientation(alpha,beta,gamma,orientDeg){
-  euler.set(THREE.MathUtils.degToRad(beta), THREE.MathUtils.degToRad(alpha), THREE.MathUtils.degToRad(-gamma), 'YXZ');
+  euler.set(
+    THREE.MathUtils.degToRad(beta),
+    THREE.MathUtils.degToRad(alpha),
+    THREE.MathUtils.degToRad(-gamma),
+    'YXZ'
+  );
   quat.setFromEuler(euler);
   quat.multiply(q1);
   quat.multiply(q0.setFromAxisAngle(zee, THREE.MathUtils.degToRad(-orientDeg + rollFix)));
@@ -123,29 +139,27 @@ function getOrient(){
   return window.orientation||0;
 }
 
-function onDeviceOrientation(e){
+function handleDeviceOrientation(e){
   if(e.alpha===null) return;
-  gyroActive=true;
   const o=getOrient();
-  document.getElementById('debug').textContent='orient: '+o+' alpha: '+Math.round(e.alpha)+' beta: '+Math.round(e.beta)+' gamma: '+Math.round(e.gamma)+' rollFix: '+rollFix;
+  debugEl.textContent='orient: '+o+' | a:'+Math.round(e.alpha)+' b:'+Math.round(e.beta)+' g:'+Math.round(e.gamma);
   setOrientation(e.alpha,e.beta,e.gamma,o);
-  if(calibInv){
+  if(vrStarted){
     player.quaternion.copy(calibInv).multiply(quat);
   }
 }
 
-window.addEventListener('deviceorientation', onDeviceOrientation);
+window.addEventListener('deviceorientation', handleDeviceOrientation);
 
-document.getElementById('rMinus').onclick=()=>{
-  rollFix-=90;
-  calibInv=null;
-};
-document.getElementById('rPlus').onclick=()=>{
-  rollFix+=90;
-  calibInv=null;
-};
+function centerView(){
+  const yawEuler = new THREE.Euler().setFromQuaternion(quat, 'YXZ');
+  calibInv.setFromEuler(new THREE.Euler(0, -yawEuler.y, 0, 'YXZ'));
+}
 
-/* ===== ОТСЛЕЖИВАНИЕ РУК (опционально, не блокирует запуск VR) ===== */
+document.getElementById('rMinus').onclick=()=>{rollFix-=90; centerView();};
+document.getElementById('rPlus').onclick=()=>{rollFix+=90; centerView();};
+
+/* ===== РУКИ ===== */
 let handLocal=null, pinch=false, lastSend=0;
 const video=document.getElementById('video');
 let hands=null;
@@ -168,71 +182,40 @@ if(typeof Hands !== 'undefined'){
 }
 
 async function startRearCamera(){
-  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return false;
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
   let stream;
-  try{
-    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{exact:'environment'},width:{ideal:640},height:{ideal:480}},audio:false});
-  }catch(e){
-    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
-  }
-  video.srcObject=stream;
-  await video.play();
+  try{ stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{exact:'environment'},width:{ideal:640},height:{ideal:480}},audio:false}); }
+  catch(e){ stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false}); }
+  video.srcObject=stream; await video.play();
   const loop=async()=>{
     const now=performance.now();
-    if(hands && video.readyState>=2 && now-lastSend>33){
-      lastSend=now;
-      try{ await hands.send({image:video}); }catch(e){}
-    }
+    if(hands && video.readyState>=2 && now-lastSend>40){ lastSend=now; await hands.send({image:video}); }
     requestAnimationFrame(loop);
   };
   loop();
-  return true;
 }
 
-function calibrateNow(){
-  const yawEuler = new THREE.Euler().setFromQuaternion(quat, 'YXZ');
-  calibInv = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -yawEuler.y, 0, 'YXZ'));
-}
-
-/* ===== КНОПКА ЗАПУСКА: СНАЧАЛА ГИРОСКОП И СКРЫТИЕ МЕНЮ, КАМЕРА ФОНОМ ===== */
-document.getElementById('start').addEventListener('click', async ()=>{
-  const s=document.getElementById('status');
-  const panel=document.getElementById('panel');
-  s.textContent='Запуск...';
-
-  // 1. Запрос разрешения на гироскоп (для iOS Safari — строго первым делом в клике)
+window.startVR = async function(){
+  statusEl.textContent='Запуск...';
   try{
     if(typeof DeviceOrientationEvent!=='undefined' && typeof DeviceOrientationEvent.requestPermission==='function'){
-      const perm = await DeviceOrientationEvent.requestPermission();
-      if(perm!=='granted'){
-        s.textContent='Нет доступа к гироскопу телефона!';
-        return;
-      }
-      window.removeEventListener('deviceorientation', onDeviceOrientation);
-      window.addEventListener('deviceorientation', onDeviceOrientation);
+      const res = await DeviceOrientationEvent.requestPermission();
+      if(res!=='granted') throw new Error('Доступ к гироскопу запрещен');
     }
+    try{ await document.documentElement.requestFullscreen(); }catch(e){}
+    try{ await screen.orientation.lock('landscape'); }catch(e){}
+    
+    vrStarted = true;
+    centerView();
+    document.getElementById('panel').style.display='none';
+    
+    startRearCamera().catch(err => {
+      document.getElementById('handsState').textContent='Камера недоступна';
+    });
   }catch(err){
-    s.textContent='Ошибка датчиков: '+err.message;
+    statusEl.textContent='Ошибка: '+err.message;
   }
-
-  // 2. Центрируем камеру по текущему положению телефона и сразу убираем панель!
-  calibrateNow();
-  panel.style.display='none';
-
-  // Если гироскоп проснулся чуть позже нажатия — доцентрируем через 150мс
-  setTimeout(()=>{ if(gyroActive) calibrateNow(); }, 150);
-
-  // 3. Полноэкранный режим и альбомная ориентация (не блокируют запуск, если не поддерживаются)
-  try{ await document.documentElement.requestFullscreen(); }catch(e){}
-  try{ await screen.orientation.lock('landscape'); }catch(e){}
-
-  // 4. Задняя камера для рук запускается фоном и НЕ ломает VR при ошибке
-  startRearCamera().then(ok=>{
-    if(!ok) document.getElementById('handsState').textContent='Руки: нет камеры (нужен HTTPS)';
-  }).catch(()=>{
-    document.getElementById('handsState').textContent='Руки: камера недоступна';
-  });
-});
+};
 
 let score=0, gazeTarget=null, gazeTime=0;
 const raycaster=new THREE.Raycaster();
@@ -242,13 +225,8 @@ function collect(o){
   score++; document.getElementById('score').textContent=score;
 }
 const clock=new THREE.Clock();
-function resize(){
-  renderer.setSize(innerWidth,innerHeight,false);
-  camera.aspect=(innerWidth/2)/innerHeight;
-  camera.updateProjectionMatrix();
-}
+function resize(){ renderer.setSize(innerWidth,innerHeight,false); camera.aspect=(innerWidth/2)/innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize',resize); resize();
-
 function renderEye(offset){
   renderer.setScissorTest(true);
   renderer.setViewport(offset,0,innerWidth/2,innerHeight);
@@ -256,15 +234,10 @@ function renderEye(offset){
   camera.position.x=offset?0.032:-0.032;
   renderer.render(scene,camera);
 }
-
 function animate(){
   requestAnimationFrame(animate);
   const dt=clock.getDelta(), t=clock.elapsedTime;
-  crystals.forEach((c,i)=>{
-    if(c.userData.taken)return;
-    c.rotation.y=t*1.6+i;
-    c.position.y=c.userData.baseY+Math.sin(t*2+i)*.11;
-  });
+  crystals.forEach((c,i)=>{ if(c.userData.taken)return; c.rotation.y=t*1.6+i; c.position.y=c.userData.baseY+Math.sin(t*2+i)*.11; });
   tvScreen.material.color.setHSL(.58+Math.sin(t*.5)*.05,.75,.38);
   raycaster.setFromCamera({x:0,y:0},camera);
   const hit=raycaster.intersectObjects(crystals.filter(c=>!c.userData.taken))[0];
@@ -272,14 +245,10 @@ function animate(){
     if(gazeTarget!==hit.object){gazeTarget=hit.object;gazeTime=0;}
     gazeTime+=dt; gaze.scale.setScalar(1+Math.min(gazeTime,1.5)*.35);
     if(gazeTime>1.5) collect(gazeTarget);
-  }else{
-    gazeTarget=null;gazeTime=0;gaze.scale.setScalar(1);
-  }
+  }else{gazeTarget=null;gazeTime=0;gaze.scale.setScalar(1);}
   if(handLocal && pinch){
     const world=camera.localToWorld(handLocal.clone());
-    crystals.forEach(c=>{
-      if(!c.userData.taken && c.position.distanceTo(world)<.48) collect(c);
-    });
+    crystals.forEach(c=>{ if(!c.userData.taken && c.position.distanceTo(world)<.48) collect(c); });
   }
   renderEye(0); renderEye(innerWidth/2);
 }
