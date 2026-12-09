@@ -255,12 +255,12 @@ function renderEye(eyeX, eyeW, eyeH, ipdOffset, dt) {
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = '#68e8ff';
-  ctx.font = `bold ${Math.round(winH * 0.09)}px system-ui`;
+  ctx.font = 'bold ' + Math.round(winH * 0.09) + 'px system-ui';
   const titleMap = { games: 'ИГРЫ', apps: 'ПРИЛОЖЕНИЯ', settings: 'НАСТРОЙКИ' };
   ctx.fillText(titleMap[activeTab], wx + 20, wy + winH * 0.15);
 
   ctx.fillStyle = '#b9c6ea';
-  ctx.font = `${Math.round(winH * 0.055)}px system-ui`;
+  ctx.font = Math.round(winH * 0.055) + 'px system-ui';
   ctx.fillText(statusLine, wx + 20, wy + winH * 0.24);
 
   // 5. Три карточки внутри вкладки
