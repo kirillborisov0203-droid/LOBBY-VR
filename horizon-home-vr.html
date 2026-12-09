@@ -1,543 +1,536 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>Horizon Home VR — Задняя камера + Гироскоп телефона</title>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      overflow: hidden;
-      фон: #0b0e14;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      цвет: #ffffff;
-      touch-action: none;
-    }
-    #canvas-container {
-      position: fixed;
-      Отступ: 0;
-      ширина: 100vw;
-      высота: 100vh;
-    }
-    #hud {
-      position: fixed;
-      top: 14px;
-      left: 14px;
-      right: 14px;
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      z-index: 20;
-      pointer-events: none;
-    }
-    .panel {
-      background: rgba(15, 20, 30, 0.78);
-      backdrop-filter: blur(10px);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      border-radius: 12px;
-      padding: 10px 14px;
-      pointer-events: auto;
-      font-size: 13px;
-      line-height: 1.4;
-    }
-    кнопка {
-      фон: #2563eb;
-      цвет: #fff;
-      border: none;
-      border-radius: 8px;
-      padding: 8px 12px;
-      font-size: 13px;
-      font-weight: 600;
-      курсор: указатель;
-      transition: background 0.15s;
-    }
-    button:hover { background: #1d4ed8; }
-    button.secondary {
-      background: rgba(255, 255, 255, 0.14);
-    }
-    button.secondary:hover {
-      background: rgba(255, 255, 255, 0.24);
-    }
-    #video-preview-wrap {
-      position: fixed;
-      bottom: 14px;
-      right: 14px;
-      ширина: 160px;
-      высота: 120 пикселей;
-      border-radius: 12px;
-      overflow: hidden;
-      border: 2px solid rgba(255, 255, 255, 0.22);
-      фон: #000;
-      z-index: 20;
-    }
-    #input-video, #overlay-canvas {
-      position: absolute;
-      Отступ: 0;
-      ширина: 100%;
-      высота: 100%;
-      object-fit: cover;
-    }
-    .mirrored {
-      transform: scaleX(-1);
-    }
-    #start-overlay {
-      position: fixed;
-      Отступ: 0;
-      background: rgba(9, 12, 18, 0.9);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      text-align: center;
-      padding: 24px;
-      z-index: 50;
-    }
-    #start-overlay h1 {
-      font-size: 22px;
-      margin-bottom: 10px;
-    }
-    #start-overlay p {
-      max-width: 420px;
-      цвет: #cbd5e1;
-      font-size: 14px;
-      margin-bottom: 20px;
-      line-height: 1.5;
-    }
-    #start-btn {
-      font-size: 16px;
-      padding: 12px 24px;
-      border-radius: 12px;
-    }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, maximum-scale=1.0">
+<title>Horizon Home VR — Задняя камера + Гироскоп</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+  body { overflow: hidden; background: #0b0e14; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #fff; }
+  #canvas-container { position: fixed; inset: 0; z-index: 1; touch-action: none; }
+
+  #hud {
+    position: fixed; top: 12px; left: 12px; right: 12px; z-index: 10;
+    display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+  }
+  .hud-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .pill {
+    pointer-events: auto; background: rgba(16, 22, 34, 0.85); backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 999px;
+    padding: 8px 14px; font-size: 13px; color: #e2e8f0; display: inline-flex; align-items: center; gap: 6px;
+  }
+  button.pill {
+    cursor: pointer; font-weight: 600; transition: transform 0.12s, background 0.15s;
+  }
+  button.pill:active { transform: scale(0.96); }
+  button.pill.primary { background: #2563eb; border-color: #60a5fa; color: #fff; }
+  button.pill.active-mode { background: #059669; border-color: #34d399; color: #fff; }
+
+  #diag-bar {
+    pointer-events: auto; align-self: flex-start;
+    background: rgba(10, 14, 23, 0.82); border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 10px; padding: 6px 10px; font-size: 11px; font-family: monospace; color: #94a3b8;
+    line-height: 1.4;
+  }
+
+  #pip-box {
+    position: fixed; bottom: 14px; right: 14px; z-index: 10;
+    width: 148px; height: 110px; border-radius: 14px; overflow: hidden;
+    background: #111827; border: 2px solid rgba(255, 255, 255, 0.22);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+  }
+  #video-preview, #hand-overlay {
+    position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+  }
+  .mirror { transform: scaleX(-1); }
+
+  #start-screen {
+    position: fixed; inset: 0; z-index: 20;
+    background: radial-gradient(circle at 50% 35%, #1e293b 0%, #090d16 100%);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 24px; text-align: center;
+  }
+  #start-screen h1 { font-size: 24px; margin-bottom: 10px; letter-spacing: -0.02em; }
+  #start-screen p { max-width: 440px; font-size: 14px; color: #94a3b8; line-height: 1.5; margin-bottom: 22px; }
+  #btn-launch {
+    background: linear-gradient(135deg, #3b82f6, #2563eb); color: #fff; border: none;
+    padding: 15px 30px; border-radius: 999px; font-size: 16px; font-weight: 700;
+    cursor: pointer; box-shadow: 0 10px 28px rgba(37, 99, 235, 0.45);
+  }
+  #warn-http {
+    margin-top: 16px; max-width: 440px; font-size: 12px; color: #fbbf24;
+    background: rgba(251, 191, 36, 0.12); border: 1px solid rgba(251, 191, 36, 0.35);
+    padding: 10px 14px; border-radius: 12px; display: none;
+  }
+  #crosshair {
+    position: fixed; top: 50%; left: 50%; width: 10px; height: 10px;
+    margin: -5px 0 0 -5px; border-radius: 50%; z-index: 5; pointer-events: none;
+    border: 2px solid rgba(255,255,255,0.45);
+  }
+</style>
 </head>
 <body>
-  <div id="canvas-container"></div>
 
-  <div id="hud">
-    <div class="panel" style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-      <button id="toggle-camera-btn" class="вторичный">Камера: Задняя</button>
-      <button id="toggle-gyro-btn" class="вторичный">Гироскоп: ВКЛ</button>
-      <button id="recenter-btn" class="вторичный">Центрировать взгляд</button>
-    </div>
-    <div class="panel" id="status-text">
-      Нажмите «Запустить», чтобы включить заднюю камеру и датчик поворота телефона.
-    </div>
+<div id="start-screen">
+  <h1>Horizon Home VR</h1>
+  <p>Поворачивайте телефон, чтобы осматривать комнату, и используйте заднюю камеру для управления руками в 3D-пространстве.</p>
+  <button id="btn-launch">Запустить VR, гироскоп и камеру</button>
+  <div id="warn-http">Внимание: страница открыта без HTTPS (через file:// или http://). Браузеры на телефоне блокируют гироскоп и камеру на незащищённых страницах.</div>
+</div>
+
+<div id="hud">
+  <div class="hud-row">
+    <div class="pill" id="status-pill">Ожидание запуска...</div>
+    <button class="pill primary" id="btn-center">Центрировать взгляд</button>
+    <button class="pill" id="btn-gyro-toggle">Гироскоп: ВКЛ</button>
+    <button class="pill" id="btn-cam-flip">Камера: Задняя</button>
   </div>
+  <div id="diag-bar">Гироскоп: инициализация...</div>
+</div>
 
-  <div id="video-preview-wrap">
-    <video id="input-video" playsinline muted></video>
-    <canvas id="overlay-canvas"></canvas>
-  </div>
+<div id="crosshair"></div>
+<div id="canvas-container"></div>
 
-  <div id="start-overlay">
-    <h1>Horizon Home VR (Телефон + задняя камера)</h1>
-    <p>
-      Поворачивайте телефон в пространстве, чтобы осматриваться вокруг, задняя камера отслеживает ваши руки для захвата объектов (большой щипок и указательными пальцами).
-    </p>
-    <button id="start-btn">Запустить камеру и гироскоп</button>
-  </div>
+<div id="pip-box">
+  <video id="video-preview" playsinline muted autoplay></video>
+  <canvas id="hand-overlay"></canvas>
+</div>
 
-  <script type="importmap">
-    {
-      "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
-      }
-    }
-  </script>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+  }
+}
+</script>
 
-  <script type="module">
-    import * as THREE from 'three';
-    импортировать { HandLandmarker, FilesetResolver } из «https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14»;
+<script type="module">
+import * as THREE from 'three';
+import { FilesetResolver, HandLandmarker } from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
 
-    const statusEl = document.getElementById('status-text');
-    const startOverlay = document.getElementById('start-overlay');
-    const startBtn = document.getElementById('start-btn');
-    const toggleCameraBtn = document.getElementById('toggle-camera-btn');
-    const toggleGyroBtn = document.getElementById('toggle-gyro-btn');
-    constrecenterBtn = document.getElementById('recenter-btn');
-    const videoEl = document.getElementById('input-video');
-    const overlayCanvas = document.getElementById('overlay-canvas');
-    const overlayCtx = overlayCanvas.getContext('2d');
+const startScreen = document.getElementById('start-screen');
+const btnLaunch = document.getElementById('btn-launch');
+const warnHttp = document.getElementById('warn-http');
+const statusPill = document.getElementById('status-pill');
+const diagBar = document.getElementById('diag-bar');
+const btnCenter = document.getElementById('btn-center');
+const btnGyroToggle = document.getElementById('btn-gyro-toggle');
+const btnCamFlip = document.getElementById('btn-cam-flip');
+const video = document.getElementById('video-preview');
+const overlayCanvas = document.getElementById('hand-overlay');
+const overlayCtx = overlayCanvas.getContext('2d');
 
-    // --- СЦЕНА THREE.JS ---
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x101622);
-    scene.fog = new THREE.FogExp2(0x101622, 0.035);
+if (!window.isSecureContext && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+  warnHttp.style.display = 'block';
+}
 
-    const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 100);
-    camera.position.set(0, 1.6, 0);
+// --- 1. СЦЕНА И КАМЕРА ---
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87b5e8);
+scene.fog = new THREE.FogExp2(0x87b5e8, 0.022);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.shadowMap.enabled = true;
-    document.getElementById('canvas-container').appendChild(renderer.domElement);
+const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.05, 80);
+// Иерархия для надёжного вращения: yawPivot (горизонт / калибровка) -> camera (точная ориентация телефона)
+const yawPivot = new THREE.Object3D();
+yawPivot.position.set(0, 1.55, 2.2);
+scene.add(yawPivot);
+yawPivot.add(camera);
 
-    // помещения
-    const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 1.1);
-    scene.add(hemiLight);
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.getElementById('canvas-container').appendChild(renderer.domElement);
 
-    const dirLight = new THREE.DirectionalLight(0xffffff, 1.4);
-    dirLight.position.set(4, 8, 5);
-    dirLight.castShadow = true;
-    scene.add(dirLight);
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
 
-    // Пол и окружение комнат Horizon Home
-    const floorGeo = new THREE.CircleGeometry(12, 64);
-    const floorMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
-    const floor = new THREE.Mesh(floorGeo, floorMat);
-    floor.rotation.x = -Math.PI / 2;
-    floor.receiveShadow = true;
-    scene.add(floor);
+// Свет
+const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x475569, 0.95);
+scene.add(hemiLight);
 
-    const grid = new THREE.GridHelper(20, 20, 0x38bdf8, 0x334155);
-    grid.position.y = 0.005;
-    scene.add(grid);
+const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.3);
+dirLight.position.set(5, 9, 4);
+dirLight.castShadow = true;
+dirLight.shadow.mapSize.set(1024, 1024);
+scene.add(dirLight);
 
-    // Стол перед игроком
-    const table = new THREE.Mesh(
-      new THREE.BoxGeometry(1.6, 0.08, 0.9),
-      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4 })
+// --- 2. ОКРУЖЕНИЕ HORIZON HOME ---
+function buildRoom() {
+  // Пол
+  const floorGeo = new THREE.CircleGeometry(14, 48);
+  const floorMat = new THREE.MeshStandardMaterial({ color: 0xd6c7b2, roughness: 0.75 });
+  const floor = new THREE.Mesh(floorGeo, floorMat);
+  floor.rotation.x = -Math.PI / 2;
+  floor.receiveShadow = true;
+  scene.add(floor);
+
+  // Ковёр в центре
+  const rug = new THREE.Mesh(
+    new THREE.CircleGeometry(2.6, 40),
+    new THREE.MeshStandardMaterial({ color: 0x3b5978, roughness: 0.9 })
+  );
+  rug.rotation.x = -Math.PI / 2;
+  rug.position.y = 0.005;
+  rug.receiveShadow = true;
+  scene.add(rug);
+
+  // Стол перед пользователем
+  const tableTop = new THREE.Mesh(
+    new THREE.BoxGeometry(1.9, 0.07, 0.95),
+    new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.45 })
+  );
+  tableTop.position.set(0, 0.82, 0.85);
+  tableTop.castShadow = true;
+  tableTop.receiveShadow = true;
+  scene.add(tableTop);
+
+  const legGeo = new THREE.CylinderGeometry(0.035, 0.035, 0.82, 12);
+  const legMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.5, roughness: 0.4 });
+  [[-0.85, 0.45], [0.85, 0.45], [-0.85, 1.25], [0.85, 1.25]].forEach(([x, z]) => {
+    const leg = new THREE.Mesh(legGeo, legMat);
+    leg.position.set(x, 0.41, z);
+    leg.castShadow = true;
+    scene.add(leg);
+  });
+
+  // Колонны-ориентиры вокруг комнаты (чтобы поворот камеры сразу ощущался)
+  const colors = [0xef4444, 0xf59e0b, 0x10b981, 0x3b82f6, 0x8b5cf6, 0xec4899, 0x06b6d4, 0x84cc16];
+  for (let i = 0; i < 8; i++) {
+    const angle = (i / 8) * Math.PI * 2;
+    const dist = 5.5;
+    const pillar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.22, 0.25, 2.8, 16),
+      new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.6 })
     );
-    table.position.set(0, 0.9, -1.2);
-    table.castShadow = true;
-    table.receiveShadow = true;
-    scene.add(table);
+    pillar.position.set(Math.cos(angle) * dist, 1.4, Math.sin(angle) * dist);
+    pillar.castShadow = true;
+    scene.add(pillar);
 
-    // Интерактивные объекты вокруг комнат
-    const grabbables = [];
-    const objectSpecs = [
-      { geo: new THREE.BoxGeometry(0.18, 0.18, 0.18), color: 0x3b82f6, pos: [-0.35, 1.05, -1.1] },
-      { geo: new THREE.SphereGeometry(0.11, 24, 24), color: 0x10b981, pos: [0, 1.07, -1.15] },
-      { geo: new THREE.OctahedronGeometry(0.13), color: 0xf59e0b, pos: [0.35, 1.07, -1.1] },
-      { geo: new THREE.TorusGeometry(0.1, 0.04, 16, 32), color: 0xec4899, pos: [-0.9, 1.35, -0.4] },
-      { geo: new THREE.ConeGeometry(0.11, 0.22, 24), color: 0x8b5cf6, pos: [0.9, 1.35, -0.4] }
-    ];
+    const orb = new THREE.Mesh(
+      new THREE.SphereGeometry(0.24, 16, 16),
+      new THREE.MeshStandardMaterial({ color: colors[i], emissive: colors[i], emissiveIntensity: 0.25 })
+    );
+    orb.position.set(Math.cos(angle) * dist, 3.05, Math.sin(angle) * dist);
+    scene.add(orb);
+  }
+}
+buildRoom();
 
-    objectSpecs.forEach((spec) => {
-      const mat = new THREE.MeshStandardMaterial({
-        цвет: spec.color,
-        Шероховатость: 0,3,
-        Металличность: 0.15
-      });
-      const mesh = new THREE.Mesh(spec.geo, mat);
-      mesh.position.set(...spec.pos);
-      mesh.castShadow = true;
-      mesh.userData.baseColor = spec.color;
-      scene.add(mesh);
-      grabables.push(mesh);
-    });
+// Интерактивные предметы на столе
+const grabbables = [];
+function createGrabbable(geo, color, pos) {
+  const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.35, metalness: 0.15 });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.copy(pos);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.userData = { baseColor: color, grabbedBy: null };
+  scene.add(mesh);
+  grabbables.push(mesh);
+  return mesh;
+}
 
-    // --- КОНТРОЛЛЛЕР ПОВОРОТА КАМЕРЫ ТЕЛЕФОНОМ (ГИРОСКОП + КОМПАС + ТАЧ-ФОЛЛБЭК) ---
-    let gyroEnabled = true;
-    let hasGyroData = false;
-    let alphaOffset = null;
-    пусть currentAlpha = 0;
+createGrabbable(new THREE.BoxGeometry(0.16, 0.16, 0.16), 0xf97316, new THREE.Vector3(-0.45, 0.94, 0.85));
+createGrabbable(new THREE.SphereGeometry(0.1, 24, 24), 0x06b6d4, new THREE.Vector3(0.0, 0.96, 0.85));
+createGrabbable(new THREE.ConeGeometry(0.11, 0.22, 20), 0xa855f7, new THREE.Vector3(0.45, 0.97, 0.85));
 
-    // Углы для ручного поворота сенсора (если гироскопа нет или он выключен)
-    let manualYaw = 0;
-    let manualPitch = 0;
-    let isDragging = false;
-    let lastTouchX = 0;
-    let lastTouchY = 0;
+// --- 3. НАДЁЖНЫЙ ГИРОСКОП (DeviceOrientation + Absolute + ScreenOrientation + Touch fallback) ---
+let gyroEnabled = true;
+let gyroEventsCount = 0;
+let lastAlpha = 0, lastBeta = 0, lastGamma = 0;
+let baseHeadingOffset = 0;
+let manualYaw = 0;
+let manualPitch = 0;
+let isDragging = false;
+let prevTouch = { x: 0, y: 0 };
 
-    // Вспомогательные объекты для преобразования DeviceOrientation -> Three.js Camera
-    const zee = new THREE.Vector3(0, 0, 1);
-    const euler = new THREE.Euler();
-    const q0 = new THREE.Quaternion();
-    const q1 = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5)); // -PI/2 вокруг X
+const euler = new THREE.Euler();
+const qDevice = new THREE.Quaternion();
+const qScreen = new THREE.Quaternion();
+const qWorldAlign = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5)); // -PI/2 вокруг X
+const zAxis = new THREE.Vector3(0, 0, 1);
 
-    function setCameraFromDeviceOrientation(alphaDeg, betaDeg, gammaDeg) {
-      const screenOrientation = window.screen?.orientation?.angle || window.orientation || 0;
+function getScreenOrientationAngle() {
+  if (screen.orientation && typeof screen.orientation.angle === 'number') {
+    return THREE.MathUtils.degToRad(screen.orientation.angle);
+  }
+  if (typeof window.orientation === 'number') {
+    return THREE.MathUtils.degToRad(window.orientation);
+  }
+  return 0;
+}
 
-      if (alphaOffset === null) {
-        alphaOffset = alphaDeg;
+function handleDeviceOrientation(event) {
+  if (event.alpha === null && event.beta === null && event.gamma === null) return;
+  gyroEventsCount++;
+  lastAlpha = event.alpha || 0;
+  lastBeta = event.beta || 0;
+  lastGamma = event.gamma || 0;
+
+  if (!gyroEnabled) return;
+
+  // Стандартная формула W3C DeviceOrientation -> Three.js Quaternion (порядок Z-X'-Y'')
+  const alpha = THREE.MathUtils.degToRad(lastAlpha);
+  const beta = THREE.MathUtils.degToRad(lastBeta);
+  const gamma = THREE.MathUtils.degToRad(lastGamma);
+  const orient = getScreenOrientationAngle();
+
+  euler.set(beta, alpha, -gamma, 'YXZ');
+  qDevice.setFromEuler(euler);
+  qDevice.multiply(qWorldAlign); // Коррекция: экран смотрит на пользователя, камера — вперёд
+  qScreen.setFromAxisAngle(zAxis, -orient);
+  qDevice.multiply(qScreen);
+
+  camera.quaternion.copy(qDevice);
+}
+
+async function initGyroscope() {
+  // Запрос разрешения для iOS 13+
+  if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+    try {
+      const response = await DeviceOrientationEvent.requestPermission();
+      if (response !== 'granted') {
+        diagBar.textContent = 'Гироскоп: доступ отклонён пользователем (работает свайп пальцем)';
+        return false;
       }
-      currentAlpha = alphaDeg;
-
-      const alpha = THREE.MathUtils.degToRad(alphaDeg - alphaOffset);
-      const beta = THREE.MathUtils.degToRad(betaDeg);
-      const гамма = THREE.MathUtils.degToRad(gammaDeg);
-      const orient = THREE.MathUtils.degToRad(screenOrientation);
-
-      euler.set(beta, alpha, -gamma, 'YXZ');
-      camera.quaternion.setFromEuler(euler);
-      camera.quaternion.multiply(q1);
-      camera.quaternion.multiply(q0.setFromAxisAngle(zee, -orient));
+    } catch (err) {
+      diagBar.textContent = 'Гироскоп iOS ошибка: ' + err.message;
+      return false;
     }
+  }
 
-    function handleDeviceOrientation(event) {
-      если (!gyroEnabled) return;
-      if (event.alpha === null || event.beta === null || event.gamma === null) return;
-      hasGyroData = true;
-      setCameraFromDeviceOrientation(event.alpha, event.beta, event.gamma);
+  window.addEventListener('deviceorientation', handleDeviceOrientation, true);
+  window.addEventListener('deviceorientationabsolute', (e) => {
+    if (gyroEventsCount === 0) handleDeviceOrientation(e);
+  }, true);
+
+  setTimeout(() => {
+    if (gyroEventsCount === 0) {
+      diagBar.innerHTML = 'Гироскоп: <b>нет сигнала от датчика</b> (проверьте HTTPS и разрешение датчиков в браузере; сейчас можно вращать пальцем).';
     }
+  }, 1500);
 
-    асинхронная функция enableDeviceOrientation() {
-      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-        try {
-          const response = await DeviceOrientationEvent.requestPermission();
-          if (response === 'granted') {
-            window.addEventListener('deviceorientation', handleDeviceOrientation, true);
-            вернуть true;
-          } else {
-            statusEl.textContent = 'Доступ к гироскопу отклонён. Поворачивайте обзор свайпом по экрану.';
-            вернуть false;
+  return true;
+}
+
+function recenterView() {
+  if (gyroEventsCount > 0 && gyroEnabled) {
+    // Вычисляем текущий горизонтальный угол камеры и компенсируем его через yawPivot
+    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+    const currentYaw = Math.atan2(-forward.x, -forward.z);
+    yawPivot.rotation.y = -currentYaw;
+  } else {
+    manualYaw = 0;
+    manualPitch = 0;
+    yawPivot.rotation.y = 0;
+    camera.rotation.set(0, 0, 0);
+  }
+}
+
+btnCenter.addEventListener('click', recenterView);
+
+btnGyroToggle.addEventListener('click', () => {
+  gyroEnabled = !gyroEnabled;
+  btnGyroToggle.textContent = gyroEnabled ? 'Гироскоп: ВКЛ' : 'Гироскоп: ВЫКЛ (Свайп)';
+  btnGyroToggle.classList.toggle('active-mode', gyroEnabled);
+  if (!gyroEnabled) {
+    yawPivot.rotation.y = 0;
+    camera.quaternion.setFromEuler(new THREE.Euler(manualPitch, manualYaw, 0, 'YXZ'));
+  }
+});
+
+// Запасное управление пальцем / мышью (работает всегда, если гироскоп выключен или не отдаёт данные)
+const domElem = renderer.domElement;
+domElem.addEventListener('pointerdown', (e) => {
+  isDragging = true;
+  prevTouch = { x: e.clientX, y: e.clientY };
+});
+window.addEventListener('pointermove', (e) => {
+  if (!isDragging) return;
+  const dx = e.clientX - prevTouch.x;
+  const dy = e.clientY - prevTouch.y;
+  prevTouch = { x: e.clientX, y: e.clientY };
+
+  if (!gyroEnabled || gyroEventsCount === 0) {
+    manualYaw -= dx * 0.005;
+    manualPitch = Math.max(-1.4, Math.min(1.4, manualPitch - dy * 0.005));
+    camera.quaternion.setFromEuler(new THREE.Euler(manualPitch, manualYaw, 0, 'YXZ'));
+  } else {
+    // На работающем гироскопе горизонтальный свайп удобно доворачивает горизонт
+    yawPivot.rotation.y -= dx * 0.005;
+  }
+});
+window.addEventListener('pointerup', () => { isDragging = false; });
+
+// --- 4. ВИРТУАЛЬНЫЕ РУКИ В 3D (привязаны к камере, чтобы всегда быть перед глазами) ---
+function createHandRig(color) {
+  const root = new THREE.Group();
+  const palm = new THREE.Mesh(
+    new THREE.SphereGeometry(0.045, 16, 16),
+    new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.35 })
+  );
+  root.add(palm);
+
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.055, 0.072, 24),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide })
+  );
+  ring.rotation.x = Math.PI / 2;
+  root.add(ring);
+
+  root.visible = false;
+  camera.add(root); // Крепим к камере: при повороте телефона руки остаются перед вами!
+  return { root, palm, ring, grabbing: null };
+}
+
+const hands3D = [createHandRig(0x38bdf8), createHandRig(0x34d399)];
+
+// --- 5. ЗАДНЯЯ КАМЕРА И MEDIAPIPE HAND TRACKING ---
+let handLandmarker = null;
+let useRearCamera = true;
+let currentStream = null;
+let lastVideoTime = -1;
+
+async function setupHandTracking() {
+  statusPill.textContent = 'Загрузка модели рук...';
+  const vision = await FilesetResolver.forVisionTasks(
+    'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
+  );
+  handLandmarker = await HandLandmarker.createFromOptions(vision, {
+    baseOptions: {
+      modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+      delegate: 'GPU'
+    },
+    runningMode: 'VIDEO',
+    numHands: 2
+  });
+}
+
+async function startCamera() {
+  if (currentStream) {
+    currentStream.getTracks().forEach(t => t.stop());
+  }
+
+  const facing = useRearCamera ? 'environment' : 'user';
+  video.classList.toggle('mirror', !useRearCamera);
+  overlayCanvas.classList.toggle('mirror', !useRearCamera);
+  btnCamFlip.textContent = useRearCamera ? 'Камера: Задняя' : 'Камера: Фронтальная';
+
+  try {
+    currentStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: facing }, width: { ideal: 640 }, height: { ideal: 480 } },
+      audio: false
+    });
+  } catch (e) {
+    currentStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+  }
+
+  video.srcObject = currentStream;
+  await new Promise(res => { video.onloadedmetadata = res; });
+  await video.play();
+  overlayCanvas.width = video.videoWidth || 640;
+  overlayCanvas.height = video.videoHeight || 480;
+  statusPill.textContent = 'Активно: Задняя камера + Гироскоп';
+}
+
+btnCamFlip.addEventListener('click', () => {
+  useRearCamera = !useRearCamera;
+  startCamera();
+});
+
+const worldPosTmp = new THREE.Vector3();
+
+function updateHands() {
+  if (!handLandmarker || video.readyState < 2) return;
+  if (video.currentTime === lastVideoTime) return;
+  lastVideoTime = video.currentTime;
+
+  const results = handLandmarker.detectForVideo(video, performance.now());
+  overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+
+  hands3D.forEach(h => { h.root.visible = false; });
+
+  if (results.landmarks && results.landmarks.length > 0) {
+    results.landmarks.forEach((lm, idx) => {
+      if (idx >= hands3D.length) return;
+      const handObj = hands3D[idx];
+      handObj.root.visible = true;
+
+      // Рисуем точки на мини-превью
+      overlayCtx.fillStyle = '#38bdf8';
+      for (const pt of lm) {
+        overlayCtx.beginPath();
+        overlayCtx.arc(pt.x * overlayCanvas.width, pt.y * overlayCanvas.height, 3, 0, Math.PI * 2);
+        overlayCtx.fill();
+      }
+
+      const wrist = lm[0];
+      const thumbTip = lm[4];
+      const indexTip = lm[8];
+      const middleBase = lm[9];
+
+      // Для задней камеры X не инвертируется; для фронтальной инвертируется
+      const normX = useRearCamera ? (middleBase.x - 0.5) : (0.5 - middleBase.x);
+      const normY = 0.5 - middleBase.y;
+
+      // Оценка глубины по видимому размеру ладони
+      const palmSize = Math.hypot(middleBase.x - wrist.x, middleBase.y - wrist.y);
+      const depthZ = -THREE.MathUtils.clamp(0.45 + (0.28 - palmSize) * 2.2, 0.35, 1.35);
+
+      handObj.root.position.set(normX * 1.15, normY * 0.85, depthZ);
+
+      // Проверка щипка (большой + указательный палец)
+      const pinchDist = Math.hypot(thumbTip.x - indexTip.x, thumbTip.y - indexTip.y);
+      const isPinching = pinchDist < 0.065;
+      handObj.palm.scale.setScalar(isPinching ? 0.72 : 1.0);
+      handObj.ring.material.color.setHex(isPinching ? 0xfacc15 : 0xffffff);
+
+      handObj.root.getWorldPosition(worldPosTmp);
+
+      if (isPinching) {
+        if (!handObj.grabbing) {
+          let closest = null;
+          let minD = 0.28;
+          for (const obj of grabbables) {
+            if (obj.userData.grabbedBy && obj.userData.grabbedBy !== handObj) continue;
+            const d = worldPosTmp.distanceTo(obj.position);
+            if (d < minD) { minD = d; closest = obj; }
           }
-        } catch (err) {
-          console.warn('Ошибка запроса гироскопа:', err);
-          вернуть false;
-        }
-      } else {
-        window.addEventListener('deviceorientation', handleDeviceOrientation, true);
-        вернуть true;
-      }
-    }
-
-    recenterBtn.addEventListener('click', () => {
-      alphaOffset = currentAlpha;
-      manualYaw = 0;
-      manualPitch = 0;
-      if (!hasGyroData || !gyroEnabled) {
-        camera.rotation.set(0, 0, 0, 'YXZ');
-      }
-      statusEl.textContent = 'Центр обзора сброшен прямо перед вами.';
-    });
-
-    toggleGyroBtn.addEventListener('click', async () => {
-      gyroEnabled = !gyroEnabled;
-      toggleGyroBtn.textContent = gyroEnabled? 'Гироскоп: ВКЛ' : 'Гироскоп: ВЫКЛ';
-      если (gyroEnabled) {
-        alphaOffset = null;
-        await enableDeviceOrientation();
-      }
-    });
-
-    // Свайп/мышь для поворотной камеры, если гироскоп выключен или недоступен (на ПК)
-    renderer.domElement.addEventListener('pointerdown', (e) => {
-      isDragging = true;
-      lastTouchX = e.clientX;
-      lastTouchY = e.clientY;
-    });
-
-    window.addEventListener('pointermove', (e) => {
-      Если (!isDragging) вернуть;
-      if (gyroEnabled && hasGyroData) return;
-
-      const dx = e.clientX - lastTouchX;
-      const dy = e.clientY - lastTouchY;
-      lastTouchX = e.clientX;
-      lastTouchY = e.clientY;
-
-      manualYaw -= dx * 0.005;
-      manualPitch = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, manualPitch - dy * 0.005));
-      camera.rotation.set(manualPitch, manualYaw, 0, 'YXZ');
-    });
-
-    window.addEventListener('pointerup', () => {
-      isDragging = false;
-    });
-
-    // --- ВИРТУАЛЬНЫЕ РУКИ (ПРИВЯЗАНЫ К КАМЕРЕ, ЧТОБЫ ОСТАВАТЬСЯ ПЕРЕД ТЕЛЕФОНОМ) ---
-    const handsRig = new THREE.Group();
-    camera.add(handsRig);
-    scene.add(camera);
-
-    function createHandVisual(color) {
-      const group = new THREE.Group();
-      const palm = new THREE.Mesh(
-        new THREE.SphereGeometry(0.032, 16, 16),
-        new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.35 })
-      );
-      group.add(palm);
-
-      const pinchRing = new THREE.Mesh(
-        new THREE.RingGeometry(0.04, 0.052, 24),
-        new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide })
-      );
-      pinchRing.visible = false;
-      group.add(pinchRing);
-
-      group.visible = false;
-      handsRig.add(group);
-      return { group, palm, pinchRing, grabbedObj: null, isPinching: false };
-    }
-
-    const virtualHands = [createHandVisual(0x38bdf8), createHandVisual(0x34d399)];
-
-    // --- ЗАДНЯЯ КАМЕРА + РУЧНОЙ МАРКЕР МЕДИАПАЙПА ---
-    let useRearCamera = true;
-    let currentStream = null;
-    let handLandmarker = null;
-    let running = false;
-
-    async function initHandLandmarker() {
-      const vision = await FilesetResolver.forVisionTasks(
-        'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
-      );
-      HandLandmarker = ждут HandLandmarker.createFromOptions(vision, {
-        baseOptions: {
-          modelAssetPath:
-            'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
-          делегат: 'GPU'
-        },
-        runningMode: 'VIDEO',
-        numHands: 2
-      });
-    }
-
-    асинхронная функция startCameraStream() {
-      если (currentStream) {
-        currentStream.getTracks().forEach((t) => t.stop());
-      }
-
-      const preferredFacing = useRearCamera ? 'environment' : 'user';
-      try {
-        currentStream = await navigator.mediaDevices.getUserMedia({
-          видео: {
-            facingMode: { ideal: preferredFacing },
-            ширина: { идеальный: 640 },
-            высота: { идеальный: 480 }
-          },
-          audio: false
-        });
-      } catch (e) {
-        currentStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-      }
-
-      videoEl.srcObject = currentStream;
-      await videoEl.play();
-
-      overlayCanvas.width = videoEl.videoWidth || 640;
-      overlayCanvas.height = videoEl.videoHeight || 480;
-
-      // Для задней камеры не зеркалим картинку, для фронтальной — зеркалим
-      если (useRearCamera) {
-        videoEl.classList.remove('mirrored');
-        overlayCanvas.classList.remove('mirrored');
-        toggleCameraBtn.textContent = 'Камера: Задняя';
-      } else {
-        videoEl.classList.add('mirrored');
-        overlayCanvas.classList.add('mirrored');
-        toggleCameraBtn.textContent = 'Камера: Фронтальная';
-      }
-    }
-
-    toggleCameraBtn.addEventListener('click', async () => {
-      useRearCamera = !useRearCamera;
-      statusEl.textContent = 'Переключение камеры...';
-      await startCameraStream();
-      statusEl.textContent = useRearCamera
-        ? 'Активна задняя камера. Поворачивайте телефон для обзора.
-        : 'Активна фронтальная камера.';
-    });
-
-    function updateHandsAndGrab(results) {
-      overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
-
-      virtualHands.forEach((h) => (h.group.visible = false));
-
-      if (!results || !results.landmarks) return;
-
-      results.landmarks.forEach((landmarks, idx) => {
-        if (idx >= virtualHands.length) return;
-        const hand = virtualHands[idx];
-        hand.group.visible = true;
-
-        // Точки: 4 — кончик большого пальца, 8 — кончик указательного пальца, 9 — центр ладони
-        const thumbTip = landmarks[4];
-        const indexTip = landmarks[8];
-        const palmBase = landmarks[9];
-
-        // Рисуем точки на мини-превью
-        overlayCtx.fillStyle = '#38bdf8';
-        [thumbTip, indexTip, palmBase].forEach((pt) => {
-          overlayCtx.beginPath();
-          overlayCtx.arc(pt.x * overlayCanvas.width, pt.y * overlayCanvas.height, 6, 0, Math.PI * 2);
-          overlayCtx.fill();
-        });
-
-        // Координаты системы в камере (локально перед телефоном)
-        constnormalX = useRearCamera? palmBase.x: 1 — palmBase.x;
-        const normY = palmBase.y;
-
-        const localX = (normX - 0.5) * 1.4;
-        const localY = (0.5 - normY) * 1.0 - 0.1;
-        const localZ = -0,85 - (palmBase.z || 0) * 1,5;
-
-        hand.group.position.set(localX, localY, localZ);
-
-        // Проверка щипка (расстояние между большим и указательным пальцем)
-        const pinchDist = Math.hypot(thumbTip.x - indexTip.x, thumbTip.y - indexTip.y);
-        const pinchingNow = pinchDist < 0.065;
-        hand.pinchRing.visible = pinchingNow;
-
-        // Мировая позиция рук для взаимодействия с предметами в комнате
-        const worldHandPos = new THREE.Vector3();
-        hand.group.getWorldPosition(worldHandPos);
-
-        если (pinchingNow) {
-          если (!hand.grabbedObj) {
-            // Ищем ближайший объект в радиусе 0,35 м
-            let closest = null;
-            пусть minDist = 0.35;
-            for (const obj of grabbables) {
-              const d = worldHandPos.distanceTo(obj.position);
-              если (d < minDist) {
-                minDist = d;
-                closest = obj;
-              }
-            }
-            если (ближайший) {
-              hand.grabbedObj = closest;
-              closest.material.emissive.setHex(0x444444);
-            }
+          if (closest) {
+            handObj.grabbing = closest;
+            closest.userData.grabbedBy = handObj;
+            closest.material.emissive.setHex(0x333333);
           }
-          если (hand.grabbedObj) {
-            hand.grabbedObj.position.lerp(worldHandPos, 0.45);
-          }
-        } else if (hand.grabbedObj) {
-          hand.grabbedObj.material.emissive.setHex(0x000000);
-          hand.grabbedObj = null;
         }
-      });
-    }
-
-    let lastVideoTime = -1;
-    function animate() {
-      requestAnimationFrame(animate);
-
-      if (запуск && HandLandmarker && videoEl.readyState >= 2) {
-        if (videoEl.currentTime !== lastVideoTime) {
-          lastVideoTime = videoEl.currentTime;
-          const results =handLandmarker.detectForVideo(videoEl, Performance.now());
-          updateHandsAndGrab(results);
+        if (handObj.grabbing) {
+          handObj.grabbing.position.lerp(worldPosTmp, 0.45);
         }
+      } else if (handObj.grabbing) {
+        handObj.grabbing.userData.grabbedBy = null;
+        handObj.grabbing.material.emissive.setHex(0x000000);
+        handObj.grabbing = null;
       }
-
-      renderer.render(scene, camera);
-    }
-
-    startBtn.addEventListener('click', async () => {
-      startBtn.disabled = true;
-      startBtn.textContent = 'Загрузка...';
-
-      await enableDeviceOrientation();
-      await initHandLandmarker();
-      await startCameraStream();
-
-      startOverlay.style.display = 'none';
-      statusEl.textContent = 'Поворачивайте телефон, чтобы осматриваться. Возьмите пальцы для захвата.';
-      running = true;
     });
-
-    window.addEventListener('resize', () => {
-      camera.aspect = window.innerWidth / window.innerHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(window.innerWidth, window.innerHeight);
+  } else {
+    hands3D.forEach(h => {
+      if (h.grabbing) {
+        h.grabbing.userData.grabbedBy = null;
+        h.grabbing.material.emissive.setHex(0x000000);
+        h.grabbing = null;
+      }
     });
+  }
+}
 
-    animate();
-  </script>
-</body>
-</html>
+// --- 6. ЗАПУСК ПО КЛИКУ (ОБЯЗАТЕЛЬНО ДЛЯ РАЗРЕШЕНИЯ ГИРОСКОПА И КАМЕРЫ) ---
+btnLaunch.addEventListener('click', async () => {
+  btnLaunch.disabled = true;
+  btnLaunch.textContent = 'Запуск датчиков...';
+
+  await initGyroscope();
+  startScreen.
