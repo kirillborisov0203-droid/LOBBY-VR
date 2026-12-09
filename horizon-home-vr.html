@@ -63,12 +63,17 @@ const HAND_LINKS = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[0,9],[9,10]
 
 const sHands = document.createElement('script');
 sHands.src = HANDS_BASE + '/hands.js';
+sHands.onerror = () => { document.getElementById('modeHud').textContent = 'Руки: блок сети'; };
 sHands.onload = () => {
+  document.getElementById('modeHud').textContent = 'Руки: запуск...';
   hands = new Hands({ locateFile: f => HANDS_BASE + '/' + f });
   hands.setOptions({ maxNumHands: 2, modelComplexity: 1, minDetectionConfidence: 0.55, minTrackingConfidence: 0.55 });
-  hands.onResults(r => { detectedHands = r.multiHandLandmarks || []; });
+  hands.onResults(r => {
+    detectedHands = r.multiHandLandmarks || [];
+    document.getElementById('modeHud').textContent = 'Руки: ' + detectedHands.length;
+  });
 };
-document.head.appendChild(sHands);
+ 
  
 
 /* ===== ГИРОСКОП И ОРИЕНТАЦИЯ ===== */
