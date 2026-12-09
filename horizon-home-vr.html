@@ -56,6 +56,20 @@ function resize() {
 }
 addEventListener('resize', resize);
 resize();
+ /* ===== ФОНОВЫЙ ТРЕКИНГ РУК (БЕЗ ЗАДЕРЖКИ ЗАПУСКА) ===== */
+const HANDS_BASE = ['https:/', 'cdn.jsdelivr.net', 'npm/@mediapipe/hands@0.4.1675469240'].join('/');
+let hands = null, detectedHands = [], lastHandSend = 0;
+const HAND_LINKS = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[0,9],[9,10],[10,11],[11,12],[0,13],[13,14],[14,15],[15,16],[0,17],[17,18],[18,19],[19,20],[5,9],[9,13],[13,17]];
+
+const sHands = document.createElement('script');
+sHands.src = HANDS_BASE + '/hands.js';
+sHands.onload = () => {
+  hands = new Hands({ locateFile: f => HANDS_BASE + '/' + f });
+  hands.setOptions({ maxNumHands: 2, modelComplexity: 1, minDetectionConfidence: 0.55, minTrackingConfidence: 0.55 });
+  hands.onResults(r => { detectedHands = r.multiHandLandmarks || []; });
+};
+document.head.appendChild(sHands);
+ 
 
 /* ===== ГИРОСКОП И ОРИЕНТАЦИЯ ===== */
 let rawYaw = 0, rawPitch = 0, rawRoll = 0;
@@ -145,6 +159,16 @@ async function startCamera() {
   }
   video.srcObject = stream;
   await video.play();
+    const handLoop = async () => {
+    const now = performance.now();
+    if (hands && video.readyState >= 2 && now - lastHandSend > 35) {
+      lastHandSend = now;
+      await hands.send({ image: video });
+    }
+    requestAnimationFrame(handLoop);
+  };
+  handLoop();
+ 
 }
 
 document.getElementById('start').addEventListener('click', async () => {
@@ -329,6 +353,65 @@ ctx.stroke();
 }
 ctx.restore();
 }
+   // 8. Отрисовка скелетов рук и взаимодействие пальцами
+  detectedHands.forEach((lm, hIdx) => {
+    const pts = lm.map(p => ({
+      x: eyeX + p.x * eyeW + ipdOffset * 0.6,
+      y: p.y * eyeH
+    }));
+
+    // Кости
+    ctx.strokeStyle = '#8dffb0';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    HAND_LINKS.forEach(pair => {
+      const a = pts[pair[0]], b = pts[pair[1]];
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+    });
+    ctx.stroke();
+
+    // Суставы и кончики пальцев
+    pts.forEach((pt, idx) => {
+      const isTip = [4, 8, 12, 16, 20].includes(idx);
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, isTip ? 6 : 3.5, 0, Math.PI * 2);
+      ctx.fillStyle = isTip ? '#68e8ff' : '#ffffff';
+      ctx.fill();
+    });
+
+    // Жест щипка (большой 4 + указательный 8) и нажатие указательным (только для левого глаза)
+    if (eyeX === 0) {
+      const palm = Math.hypot(lm[0].x - lm[9].x, lm[0].y - lm[9].y);
+      const pinch = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y) < palm * 0.38;
+      const tip = pts[8];
+
+      // Перетаскивание меню щипком, если рука рядом с окном
+      if (pinch && tip.x >= wx - 40 && tip.x <= wx + winW + 40 && tip.y >= wy - 60 && tip.y <= wy + winH + 60) {
+        menuYaw = (tip.x - (eyeX + eyeW / 2) - ipdOffset) / pxPerDeg - dYaw;
+        menuPitch = (tip.y - eyeH / 2) / pxPerDeg + rawPitch;
+      }
+
+      // Нажатие указательным пальцем на вкладки и карточки
+      TABS.forEach((t, i) => {
+        const tx = wx + i * (tabW + 12);
+        if (tip.x >= tx && tip.x <= tx + tabW && tip.y >= tabY && tip.y <= tabY + tabH && hoverProgress >= 0) {
+          triggerButton('tab_' + t.id);
+          hoverProgress = -0.6;
+        }
+      });
+      CARDS[activeTab].forEach((label, idx) => {
+        const cx = wx + 20 + idx * (cardW + 10);
+        if (tip.x >= cx && tip.x <= cx + cardW && tip.y >= cardY && tip.y <= cardY + cardH && hoverProgress >= 0) {
+          triggerButton('card_' + idx);
+          hoverProgress = -0.6;
+        }
+      });
+    }
+  });
+ ctx.restore();
+ }
+                              
 let lastTime = performance.now();
 function loop(now) {
 requestAnimationFrame(loop);
