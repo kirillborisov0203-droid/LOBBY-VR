@@ -23,8 +23,6 @@
   #rotate{position:fixed;inset:0;z-index:20;display:none;align-items:center;justify-content:center;text-align:center;background:#05060a;padding:24px;font-size:18px}
   @media (orientation:portrait){ #rotate{display:flex} }
 </style>
- <script src="https://cloudflare.com"></script>
-<script src="https://jsdelivr.net"></script>
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -48,7 +46,17 @@
 
 <script>
 const HANDS_BASE = ['https:/', 'cdn.jsdelivr.net', 'npm/@mediapipe/hands@0.4.1675469240'].join('/');
-window.onload = startApp;
+ const THREE_URL = HANDS_BASE.replace('@mediapipe/hands@0.4.1675469240', 'three@0.128.0/build/three.min.js');
+const s1 = document.createElement('script');
+s1.src = THREE_URL;
+s1.onload = () => {
+  const s2 = document.createElement('script');
+  s2.src = HANDS_BASE + '/hands.js';
+  s2.onload = startApp;
+  document.head.appendChild(s2);
+};
+document.head.appendChild(s1);
+ 
 
 function startApp() {
   document.getElementById('status').textContent = 'Нажмите кнопку.';
