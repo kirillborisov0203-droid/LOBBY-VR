@@ -8,15 +8,14 @@
   *{margin:0;padding:0;box-sizing:border-box}
   body{background:#05060a;color:#fff;font-family:system-ui,Arial,sans-serif;overflow:hidden}
   #c{position:fixed;inset:0;width:100%;height:100%;display:block}
-  #hud{position:fixed;top:10px;left:10px;right:10px;z-index:10;pointer-events:none;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
-  .pill{background:rgba(10,14,28,.72);border:1px solid rgba(255,255,255,.22);padding:8px 11px;border-radius:999px;font-size:13px;backdrop-filter:blur(6px)}
-  #controls{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:12;display:flex;gap:8px}
-  #controls button{width:auto;margin:0;padding:10px 14px;font-size:14px;border:0;border-radius:999px;font-weight:800;color:#08101f;background:#68e8ff;cursor:pointer}
-  #panel{position:fixed;left:50%;bottom:64px;transform:translateX(-50%);z-index:11;width:min(560px,94vw);background:rgba(8,12,26,.9);border:1px solid rgba(255,255,255,.25);border-radius:20px;padding:16px}
+  #hud{position:fixed;top:10px;left:10px;right:10px;z-index:10;pointer-events:none;display:flex;justify-content:space-between;gap:10px}
+  .pill{background:rgba(10,14,28,.72);border:1px solid rgba(255,255,255,.22);padding:8px 11px;border-radius:999px;font-size:13px}
+  #panel{position:fixed;left:50%;bottom:50%;transform:translate(-50%,50%);z-index:11;width:min(560px,94vw);background:rgba(8,12,26,.9);border:1px solid rgba(255,255,255,.25);border-radius:20px;padding:16px}
   #panel h1{font-size:19px;margin-bottom:6px}
   #panel p{font-size:13px;line-height:1.45;color:#d8def2}
-  #panel button{width:100%;margin-top:12px;border:0;border-radius:14px;padding:13px;font-size:16px;font-weight:800;color:#08101f;background:linear-gradient(90deg,#68e8ff,#8f7bff,#ff7ad9);cursor:pointer}
-  #video{position:fixed;right:10px;top:56px;width:130px;border-radius:14px;opacity:.75;transform:scaleX(-1);z-index:5}
+  button{width:100%;margin-top:12px;border:0;border-radius:14px;padding:13px;font-size:16px;font-weight:800;color:#08101f;background:linear-gradient(90deg,#68e8ff,#8f7bff,#ff7ad9);cursor:pointer}
+  #recenter{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:12;width:auto;padding:10px 22px;display:none}
+  #video{position:fixed;right:10px;bottom:10px;width:130px;border-radius:14px;opacity:.6;z-index:5;display:none}
   #status{margin-top:9px;font-size:12px;color:#a9f3ff;min-height:16px}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -25,262 +24,173 @@
 <body>
 <canvas id="c"></canvas>
 <video id="video" autoplay playsinline muted></video>
-
 <div id="hud">
   <div class="pill">Кристаллы: <b id="score">0</b> / 8</div>
   <div class="pill" id="handsState">Руки: выключены</div>
-  <div class="pill" id="orientState">Телефон: поверни горизонтально</div>
 </div>
-
-<div id="controls">
-  <button id="recenter">Центр</button>
-  <button id="pitchUp">Вверх</button>
-  <button id="pitchDown">Вниз</button>
-</div>
-
 <div id="panel">
   <h1>Домашнее VR-лобби</h1>
-  <p>1. Поверни телефон горизонтально.<br>
-     2. Посмотри прямо на телевизор.<br>
-     3. Нажми кнопку ниже.<br>
-     Если камера смотрит не туда — нажми «Центр», когда смотришь на телевизор.</p>
-  <button id="start">Разрешить датчики и заднюю камеру</button>
-  <div id="status">Дождись горизонтального положения телефона.</div>
+  <p><b>ВАЖНО:</b> Сначала вставь телефон в очки горизонтально и посмотри на телевизор / в центр комнаты. <b>Только потом</b> жми кнопку — в этот момент снимется центр. Если сбилось — жми «Центр» и снова посмотри прямо.</p>
+  <button id="start">Смотреть на ТВ и включить VR</button>
+  <div id="status">Вставь телефон в очки, посмотри прямо и жми кнопку.</div>
 </div>
+<button id="recenter">◎ Центр</button>
 
 <script>
-const canvas = document.getElementById('c');
-const renderer = new THREE.WebGLRenderer({canvas, antialias:true});
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.outputEncoding = THREE.sRGBEncoding;
+const canvas=document.getElementById('c');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.outputEncoding=THREE.sRGBEncoding;
 
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x070b1d);
-scene.fog = new THREE.Fog(0x070b1d, 14, 40);
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x070b1d);
 
-const camera = new THREE.PerspectiveCamera(75, 1, 0.03, 100);
-const player = new THREE.Object3D();
-player.position.set(0, 1.55, 3.4);
-scene.add(player);
+const camera=new THREE.PerspectiveCamera(74,1,0.01,100);
+const player=new THREE.Object3D();
+player.position.set(0,1.55,3.4);
 player.add(camera);
+scene.add(player);
 
-scene.add(new THREE.AmbientLight(0xffffff, .6));
-const light = new THREE.PointLight(0x8f7bff, 1.5, 20);
-light.position.set(0, 3.4, 0);
+scene.add(new THREE.AmbientLight(0xffffff,0.65));
+const light=new THREE.PointLight(0x8f7bff,1.4,20);
+light.position.set(0,3.4,0);
 scene.add(light);
 
-function box(w,h,d,color,x,y,z,ry=0){
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), new THREE.MeshStandardMaterial({color, roughness:.82, metalness:.05}));
-  m.position.set(x,y,z); m.rotation.y = ry; scene.add(m); return m;
+function box(w,h,d,color,x,y,z){
+  const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshStandardMaterial({color,roughness:.82,side:THREE.DoubleSide}));
+  m.position.set(x,y,z); scene.add(m); return m;
 }
 function plane(w,h,color,x,y,z,rx=-Math.PI/2,ry=0){
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w,h), new THREE.MeshStandardMaterial({color, roughness:.9, side:THREE.DoubleSide}));
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshStandardMaterial({color,roughness:.9,side:THREE.DoubleSide}));
   m.position.set(x,y,z); m.rotation.x=rx; m.rotation.y=ry; scene.add(m); return m;
 }
-
-plane(16,.02,16,0x1b2140,0,0);
-plane(14,5,0x252c52,0,2.5,-5,0);
-plane(14,5,0x202747,-7,2.5,0,0,Math.PI/2);
-plane(14,5,0x202747,7,2.5,0,0,-Math.PI/2);
-plane(14,5,0x1a2040,0,2.5,7,0,Math.PI);
+plane(14,.02,14,0x1b2140,0,0);
+plane(12,5,0x252c52,0,2.5,-4,0);
+plane(12,5,0x202747,-6,2.5,0,0,Math.PI/2);
+plane(12,5,0x202747,6,2.5,0,0,-Math.PI/2);
+plane(12,5,0x202747,0,2.5,6,0,Math.PI);
 plane(5.4,.06,3.4,0x6d4db8,0,.05,-.8);
 box(4.2,.55,1.35,0x3245a8,0,.55,-2.15);
 box(4.2,.85,.32,0x4158cc,0,1.05,-2.72);
 box(.38,.72,1.05,0x4158cc,-2.18,.82,-2.15);
-box(.38,.72,1.05,0x4158cc, 2.18,.82,-2.15);
+box(.38,.72,1.05,0x4158cc,2.18,.82,-2.15);
 box(2.2,.16,.9,0x8b653f,0,.48,-.85);
-box(3.2,1.75,.08,0x05070d,0,2.05,-4.88);
-const tvScreen = plane(2.95,1.5,0x123c79,0,2.05,-4.83,0);
-tvScreen.material.emissive = new THREE.Color(0x0b2f66);
-box(1.35,1.1,.55,0x9b5a36,-5.5,.55,-4.4);
-box(.8,.55,.12,0xff7b33,-5.5,.38,-4.1).material.emissive = new THREE.Color(0xff5200);
-for(let i=0;i<5;i++){ plane(1.15,1.75,0x7fd8ff,-6.96,2.5,-3.5+i*1.7,0,Math.PI/2); }
+box(3.2,1.75,.08,0x05070d,0,2.05,-3.88);
+const tvScreen=plane(2.95,1.5,0x123c79,0,2.05,-3.83,0);
+tvScreen.material.emissive=new THREE.Color(0x0b2f66);
+box(1.35,1.1,.55,0x9b5a36,-3.65,.55,-3.45);
+box(.8,.55,.12,0xff7b33,-3.65,.38,-3.15).material.emissive=new THREE.Color(0xff5200);
+for(let i=0;i<5;i++) plane(1.15,1.75,0x7fd8ff,-5.96,2.25,-2.6+i*1.3,0,Math.PI/2);
 
 const crystals=[];
-const crystalGeo = new THREE.OctahedronGeometry(.24,0);
-const crystalPositions = [
-  [-2.6,1.4,-2.2],[-1.6,1.0,-2.8],[-0.5,1.6,-3.2],[0.6,1.1,-3.2],
-  [1.6,1.5,-2.8],[2.6,1.0,-2.2],[-2.2,1.8,-0.8],[2.2,1.8,-0.8]
-];
+const crystalGeo=new THREE.OctahedronGeometry(0.24,0);
 for(let i=0;i<8;i++){
-  const mat = new THREE.MeshStandardMaterial({color:0x75f4ff, emissive:0x0077ff, roughness:.2, metalness:.4});
-  const c = new THREE.Mesh(crystalGeo,mat);
-  c.position.set(...crystalPositions[i]);
-  c.userData = {baseY:c.position.y, taken:false};
+  const c=new THREE.Mesh(crystalGeo,new THREE.MeshStandardMaterial({color:0x75f4ff,emissive:0x0077ff,roughness:.2,metalness:.4,side:THREE.DoubleSide}));
+  const a=i/8*Math.PI*2;
+  c.position.set(Math.cos(a)*2.8,1.25+Math.sin(i*1.7)*.35,Math.sin(a)*2.2-0.7);
+  c.userData={baseY:c.position.y,taken:false};
+  c.frustumCulled=false;
   scene.add(c); crystals.push(c);
 }
+const gaze=new THREE.Mesh(new THREE.RingGeometry(0.025,0.04,32),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.9,side:THREE.DoubleSide,depthTest:false}));
+gaze.position.set(0,0,-1); gaze.frustumCulled=false; camera.add(gaze);
+const handCursor=new THREE.Mesh(new THREE.SphereGeometry(0.055,20,20),new THREE.MeshBasicMaterial({color:0x8dffb0}));
+handCursor.visible=false; handCursor.frustumCulled=false; scene.add(handCursor);
 
-const gaze = new THREE.Mesh(new THREE.RingGeometry(.025,.04,32), new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.9,side:THREE.DoubleSide}));
-gaze.position.set(0,0,-1); camera.add(gaze);
+/* ===== ИСПРАВЛЕННЫЙ ПОВОРОТ ДЛЯ ЛАНДШАФТА =====
+   В горизонтальном положении:
+   влево/вправо  = beta  (раньше стоял alpha — из-за этого всё летело вниз/вверх)
+   вверх/вниз    = gamma (раньше стоял beta)
+   наклон/roll   = alpha
+   Знаки: beta даёт поворот влево, gamma даёт поворот вниз — поэтому минус.
+*/
+let base=null; // центр, снимается ТОЛЬКО по кнопке
 
-const handCursor = new THREE.Mesh(new THREE.SphereGeometry(.055,20,20), new THREE.MeshBasicMaterial({color:0x8dffb0}));
-handCursor.visible=false; scene.add(handCursor);
+function onOrientation(e){
+  if(e.alpha===null||e.beta===null||e.gamma===null) return;
+  if(!base){ base={a:e.alpha,b:e.beta,g:e.gamma}; return; } // первый замер после кнопки
 
-/* --- Поворот камеры: калибровка ТОЛЬКО в ландшафте --- */
-const euler = new THREE.Euler();
-const quaternion = new THREE.Quaternion();
-const quaternionYXZ = new THREE.Quaternion();
-const screenQuaternion = new THREE.Quaternion();
-const zee = new THREE.Vector3(0,0,1);
-const xAxis = new THREE.Vector3(1,0,0);
-let calibrated = false;
-let lastOrient = null;
-let startQuaternion = new THREE.Quaternion();
-let pitchFixDeg = 0; // ручная поправка вверх/вниз
+  const dA = e.alpha - base.a;
+  const dB = e.beta  - base.b;
+  const dG = e.gamma - base.g;
 
-function getOrient(){
-  if(screen.orientation && typeof screen.orientation.angle === 'number') return screen.orientation.angle;
-  return window.orientation || 0;
+  // Нормализуем углы к диапазону -180..180, чтобы не было скачков через 360
+  const norm = v => { while(v>180)v-=360; while(v<-180)v+=360; return v; };
+
+  player.rotation.order='YXZ';
+  player.rotation.y = THREE.MathUtils.degToRad(norm(dB));   // влево/вправо
+  player.rotation.x = THREE.MathUtils.degToRad(-norm(dG));  // вверх/вниз
+  player.rotation.z = THREE.MathUtils.degToRad(norm(dA)*0.5); // roll только наполовину, иначе крутит
+  player.rotation.x = THREE.MathUtils.clamp(player.rotation.x,-1.4,1.4);
+  player.rotation.z = THREE.MathUtils.clamp(player.rotation.z,-0.6,0.6);
 }
-function isLandscape(){
-  const o = Math.abs(getOrient());
-  return o === 90 || o === 270;
-}
+window.addEventListener('deviceorientation',onOrientation);
 
-function setOrientation(alpha, beta, gamma, orient){
-  euler.set(THREE.MathUtils.degToRad(beta), THREE.MathUtils.degToRad(alpha), THREE.MathUtils.degToRad(-gamma), 'ZXY');
-  quaternion.setFromEuler(euler);
-  screenQuaternion.setFromAxisAngle(zee, THREE.MathUtils.degToRad(-orient));
-  quaternion.multiply(screenQuaternion);
-}
+document.getElementById('recenter').addEventListener('click',()=>{ base=null; });
 
-window.addEventListener('deviceorientation', e => {
-  if(e.alpha === null) return;
-  const orient = getOrient();
-  const orientEl = document.getElementById('orientState');
-
-  if(!isLandscape()){
-    calibrated = false;
-    orientEl.textContent = 'Телефон: поверни горизонтально';
-    player.quaternion.identity();
-    return;
-  }
-  orientEl.textContent = 'Телефон: горизонтально, готово';
-
-  if(lastOrient !== orient){ lastOrient = orient; calibrated = false; }
-
-  setOrientation(e.alpha, e.beta, e.gamma, orient);
-
-  if(!calibrated){
-    startQuaternion.copy(quaternion);
-    calibrated = true;
-  }
-  const q1 = new THREE.Quaternion().copy(startQuaternion).invert();
-  const q2 = quaternion.clone();
-  quaternionYXZ.copy(q1).multiply(q2);
-
-  // ручная поправка наклона
-  const corr = new THREE.Quaternion().setFromAxisAngle(xAxis, THREE.MathUtils.degToRad(pitchFixDeg));
-  quaternionYXZ.multiply(corr);
-
-  player.quaternion.copy(quaternionYXZ);
-});
-
-window.addEventListener('orientationchange', ()=>{ calibrated = false; lastOrient = getOrient(); });
-
-document.getElementById('recenter').addEventListener('click', ()=>{ calibrated = false; });
-document.getElementById('pitchUp').addEventListener('click', ()=>{ pitchFixDeg += 5; });
-document.getElementById('pitchDown').addEventListener('click', ()=>{ pitchFixDeg -= 5; });
-
-/* --- Руки: задняя камера --- */
-let handPos=null, pinch=false, handsReady=false;
+/* ===== ЗАДНЯЯ КАМЕРА + РУКИ ===== */
+let handPos=null, pinch=false;
 const video=document.getElementById('video');
-const hands = new Hands({locateFile:f=>`https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${f}`});
+const hands=new Hands({locateFile:f=>`https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${f}`});
 hands.setOptions({maxNumHands:1,modelComplexity:0,minDetectionConfidence:.55,minTrackingConfidence:.45});
 hands.onResults(r=>{
-  document.getElementById('handsState').textContent = r.multiHandLandmarks?.length ? 'Руки: видны' : 'Руки: не видны';
+  document.getElementById('handsState').textContent=r.multiHandLandmarks?.length?'Руки: видны':'Руки: не видны';
   if(!r.multiHandLandmarks?.length){handPos=null;pinch=false;handCursor.visible=false;return;}
   const p=r.multiHandLandmarks[0];
-  const x=1-p[8].x, y=p[8].y, z=p[8].z||0;
-  handPos=new THREE.Vector3((x-.5)*2.4, 1.55-(y-.5)*1.7, 1.15-z*.7);
-  const d=Math.hypot(p[4].x-p[8].x,p[4].y-p[8].y);
-  pinch=d<.045;
+  handPos=new THREE.Vector3(((1-p[8].x)-.5)*2.4,1.55-(p[8].y-.5)*1.7,1.15-(p[8].z||0)*.7);
+  pinch=Math.hypot(p[4].x-p[8].x,p[4].y-p[8].y)<.045;
   handCursor.position.copy(handPos); handCursor.visible=true;
 });
-
-async function startBackCamera(){
+async function startRearCamera(){
   let stream;
-  try{
-    stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{exact:'environment'}}, audio:false});
-  }catch(e){
-    stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}, audio:false});
-  }
-  video.srcObject = stream;
+  try{ stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{exact:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false}); }
+  catch(e){ stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false}); }
+  video.srcObject=stream; video.style.display='block';
   await video.play();
-  handsReady = true;
-  async function loop(){
-    if(handsReady && video.readyState >= 2){
-      await hands.send({image: video});
-    }
-    requestAnimationFrame(loop);
-  }
-  loop();
+  (async function loop(){ if(video.readyState>=2) await hands.send({image:video}); requestAnimationFrame(loop); })();
 }
 
-document.getElementById('start').addEventListener('click', async () => {
+document.getElementById('start').addEventListener('click',async()=>{
   const s=document.getElementById('status');
   try{
-    try{ await document.documentElement.requestFullscreen(); }catch(e){}
     try{ await screen.orientation.lock('landscape'); }catch(e){}
+    try{ await document.documentElement.requestFullscreen(); }catch(e){}
     if(typeof DeviceOrientationEvent!=='undefined' && DeviceOrientationEvent.requestPermission){
       const r=await DeviceOrientationEvent.requestPermission();
       if(r!=='granted') throw new Error('Датчики запрещены');
     }
-    s.textContent='Запуск задней камеры…';
-    await startBackCamera();
-    calibrated = false; // калибровка после поворота в ландшафт и при взгляде на ТВ
+    base=null; // <-- калибровка именно сейчас, когда смотришь на ТВ
+    s.textContent='Включаю заднюю камеру…';
+    await startRearCamera();
     document.getElementById('panel').style.display='none';
+    document.getElementById('recenter').style.display='block';
   }catch(err){ s.textContent='Ошибка: '+err.message; }
 });
 
 let score=0, gazeTarget=null, gazeTime=0;
 const raycaster=new THREE.Raycaster();
-function collect(obj){
-  if(obj.userData.taken)return;
-  obj.userData.taken=true; scene.remove(obj);
-  score++; document.getElementById('score').textContent=score;
-  if(score===8) document.getElementById('handsState').textContent='Все кристаллы собраны!';
-}
+function collect(o){ if(o.userData.taken)return; o.userData.taken=true; scene.remove(o); score++; document.getElementById('score').textContent=score; if(score===8) document.getElementById('handsState').textContent='Все кристаллы собраны!'; }
 const clock=new THREE.Clock();
-function resize(){
-  renderer.setSize(innerWidth,innerHeight,false);
-  camera.aspect=(innerWidth/2)/innerHeight;
-  camera.updateProjectionMatrix();
-}
+function resize(){ renderer.setSize(innerWidth,innerHeight,false); camera.aspect=(innerWidth/2)/innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize',resize); resize();
-
 function renderEye(offset){
   renderer.setScissorTest(true);
   renderer.setViewport(offset,0,innerWidth/2,innerHeight);
   renderer.setScissor(offset,0,innerWidth/2,innerHeight);
-  camera.position.x = offset ? .032 : -.032;
+  camera.position.x=offset?0.032:-0.032;
   renderer.render(scene,camera);
 }
-
 function animate(){
   requestAnimationFrame(animate);
-  const dt = clock.getDelta();
-  const t = clock.elapsedTime;
-  crystals.forEach((c,i)=>{
-    if(c.userData.taken)return;
-    c.rotation.y=t*1.6+i; c.position.y=c.userData.baseY+Math.sin(t*2+i)*.11;
-  });
+  const dt=clock.getDelta(), t=clock.elapsedTime;
+  crystals.forEach((c,i)=>{ if(c.userData.taken)return; c.rotation.y=t*1.6+i; c.position.y=c.userData.baseY+Math.sin(t*2+i)*.11; });
   tvScreen.material.color.setHSL(.58+Math.sin(t*.5)*.05,.75,.38);
   raycaster.setFromCamera({x:0,y:0},camera);
   const hit=raycaster.intersectObjects(crystals.filter(c=>!c.userData.taken))[0];
-  if(hit){
-    if(gazeTarget!==hit.object){gazeTarget=hit.object;gazeTime=0;}
-    gazeTime+=dt;
-    gaze.scale.setScalar(1+Math.min(gazeTime,1.5)*.35);
-    if(gazeTime>1.5) collect(gazeTarget);
-  }else{gazeTarget=null;gazeTime=0;gaze.scale.setScalar(1);}
-  if(handPos){
-    crystals.forEach(c=>{
-      if(!c.userData.taken && pinch && c.position.distanceTo(handPos)<.48) collect(c);
-    });
-  }
-  renderEye(0);
-  renderEye(innerWidth/2);
+  if(hit){ if(gazeTarget!==hit.object){gazeTarget=hit.object;gazeTime=0;} gazeTime+=dt; gaze.scale.setScalar(1+Math.min(gazeTime,1.5)*.35); if(gazeTime>1.5) collect(gazeTarget); }
+  else { gazeTarget=null; gazeTime=0; gaze.scale.setScalar(1); }
+  if(handPos) crystals.forEach(c=>{ if(!c.userData.taken&&pinch&&c.position.distanceTo(handPos)<.48) collect(c); });
+  renderEye(0); renderEye(innerWidth/2);
 }
 animate();
 </script>
