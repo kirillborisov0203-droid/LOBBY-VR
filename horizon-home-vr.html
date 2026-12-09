@@ -160,6 +160,16 @@ function startApp() {
   );
   mainScreen.position.set(0, 0, 0);
   uiGroup.add(mainScreen);
+   const dragBar = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.45, 0.035),
+    new THREE.MeshBasicMaterial({color: 0xffffff, transparent: true, opacity: 0.75, side: THREE.DoubleSide})
+  );
+  dragBar.position.set(0, -0.44, 0.01);
+  uiGroup.add(dragBar);
+
+  let draggingHand = -1;
+  const grabOffset = new THREE.Vector3();
+ 
 
   function redrawMain() {
     contentData.drawFn(contentData.ctx, contentData.cv.width, contentData.cv.height);
@@ -385,6 +395,36 @@ const dt = clock.getDelta();
 // Уменьшаем кулдаун кнопок
 uiButtons.forEach(b => { if (b.userData.cooldown > 0) b.userData.cooldown -= dt; });
 // Нажатие на вкладки и карточки указательным пальцем (сустав №8)
+     // Перетаскивание меню щипком (большой + указательный палец)
+    for (let h = 0; h < 2; h++) {
+      const rig = handRigs[h];
+      if (!rig.group.visible) {
+        if (draggingHand === h) draggingHand = -1;
+        continue;
+      }
+      // Середина между большим (4) и указательным (8) пальцами в мировых координатах
+      const pinchLocal = new THREE.Vector3().lerpVectors(rig.smoothPts[4], rig.smoothPts[8], 0.5);
+      const pinchWorld = camera.localToWorld(pinchLocal);
+
+      if (rig.pinch) {
+        if (draggingHand === -1) {
+          // Проверяем, что щипок сделан рядом с меню (в пределах 75 см от центра окна)
+          if (pinchWorld.distanceTo(uiGroup.position) < 0.75) {
+            draggingHand = h;
+            grabOffset.copy(uiGroup.position).sub(pinchWorld);
+            dragBar.material.color.setHex(0x68e8ff); // Подсвечиваем ручку голубым при захвате
+          }
+        } else if (draggingHand === h) {
+          // Плавно двигаем меню за рукой и поворачиваем лицом к игроку
+          uiGroup.position.lerp(pinchWorld.clone().add(grabOffset), 0.35);
+          uiGroup.lookAt(player.position.x, uiGroup.position.y, player.position.z);
+        }
+      } else if (draggingHand === h) {
+        draggingHand = -1;
+        dragBar.material.color.setHex(0xffffff);
+      }
+    }
+ 
 for (let h = 0; h < 2; h++) {
 const rig = handRigs[h];
 if (!rig.group.visible) continue;
