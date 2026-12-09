@@ -3,495 +3,579 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Horizon Home VR — Zero Dependencies</title>
+<title>Horizon OS AR — Этап 1</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
-  html, body { width: 100%; height: 100%; overflow: hidden; background: #0b101b; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #fff; touch-action: none; }
-  canvas#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 1; }
-
-  #start-overlay {
-    position: fixed; inset: 0; z-index: 100;
-    background: radial-gradient(circle at center, #18233c 0%, #090d16 100%);
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #000;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    color: #fff;
+  }
+  #cam-video {
+    position: fixed; inset: 0;
+    width: 100%; height: 100%;
+    object-fit: cover;
+    z-index: 1;
+    background: #090d16;
+  }
+  #gl-canvas {
+    position: fixed; inset: 0;
+    width: 100%; height: 100%;
+    z-index: 2;
+    pointer-events: none;
+  }
+  #hud {
+    position: fixed; top: 12px; left: 12px; right: 12px;
+    z-index: 5;
+    display: flex; justify-content: space-between; align-items: flex-start;
+    gap: 8px; pointer-events: none;
+  }
+  .pill {
+    background: rgba(12, 18, 30, 0.72);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 14px;
+    padding: 8px 12px;
+    font-size: 12px;
+    line-height: 1.45;
+    pointer-events: auto;
+  }
+  .btn-mini {
+    background: rgba(37, 99, 235, 0.85);
+    border: 1px solid rgba(147, 197, 253, 0.4);
+    color: #fff;
+    border-radius: 10px;
+    padding: 7px 11px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn-mini:active { transform: scale(0.96); }
+  #hand-debug {
+    position: fixed; bottom: 14px; right: 14px;
+    width: 132px; height: 99px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    background: rgba(0, 0, 0, 0.65);
+    z-index: 5;
+    overflow: hidden;
+  }
+  #hand-canvas { width: 100%; height: 100%; display: block; }
+  #gesture-badge {
+    position: fixed; bottom: 14px; left: 14px;
+    z-index: 5;
+    background: rgba(12, 18, 30, 0.75);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(255,255,255,0.16);
+    border-radius: 14px;
+    padding: 9px 14px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  #start-screen {
+    position: fixed; inset: 0; z-index: 20;
+    background: radial-gradient(circle at center, #111b33 0%, #060911 100%);
     display: flex; flex-direction: column; align-items: center; justify-content: center;
     padding: 24px; text-align: center;
   }
-  #start-overlay h1 { font-size: 28px; font-weight: 700; margin-bottom: 12px; letter-spacing: 0.5px; }
-  #start-overlay p { font-size: 15px; line-height: 1.5; color: #b8c4dc; max-width: 420px; margin-bottom: 24px; }
+  #start-screen h1 { font-size: 26px; margin-bottom: 10px; }
+  #start-screen p {
+    max-width: 380px; color: #94a3b8; font-size: 14px; line-height: 1.5; margin-bottom: 24px;
+  }
   #btn-start {
-    background: linear-gradient(135deg, #2b7fff, #1a56db);
+    background: linear-gradient(135deg, #2563eb, #3b82f6);
     color: #fff; border: none; border-radius: 16px;
-    padding: 16px 44px; font-size: 18px; font-weight: 600;
-    box-shadow: 0 8px 24px rgba(37, 99, 235, 0.45);
-    cursor: pointer; transition: transform 0.1s;
+    padding: 16px 36px; font-size: 17px; font-weight: 700;
+    box-shadow: 0 10px 28px rgba(37, 99, 235, 0.45);
+    cursor: pointer;
   }
-  #btn-start:active { transform: scale(0.96); }
-  .badge-zero {
-    margin-top: 18px; font-size: 12px; color: #7dd3fc;
-    background: rgba(14, 165, 233, 0.12); border: 1px solid rgba(125, 211, 252, 0.25);
-    padding: 6px 14px; border-radius: 20px;
-  }
-
-  #hud {
-    position: fixed; inset: 0; z-index: 10; pointer-events: none;
-    display: none; flex-direction: column; justify-content: space-between; padding: 12px;
-  }
-  .top-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; justify-content: space-between; }
-  .status-box {
-    background: rgba(10, 15, 28, 0.72); backdrop-filter: blur(8px);
-    border: 1px solid rgba(255,255,255,0.12); border-radius: 12px;
-    padding: 8px 12px; font-size: 11px; line-height: 1.45; color: #cbd5e1;
-    max-width: 65%;
-  }
-  .status-box b { color: #fff; }
-  .controls-group { display: flex; flex-direction: column; gap: 6px; pointer-events: auto; }
-  .hud-btn {
-    background: rgba(15, 23, 42, 0.82); color: #fff;
-    border: 1px solid rgba(255,255,255,0.2); border-radius: 10px;
-    padding: 8px 12px; font-size: 12px; font-weight: 600; cursor: pointer;
-    text-align: center;
-  }
-  .hud-btn:active { background: rgba(59, 130, 246, 0.6); }
-
-  #pip-wrap {
-    position: fixed; bottom: 14px; right: 14px; z-index: 15;
-    width: 132px; height: 99px; border-radius: 12px; overflow: hidden;
-    border: 2px solid rgba(255,255,255,0.25); background: #000;
-    box-shadow: 0 6px 20px rgba(0,0,0,0.6); pointer-events: auto;
+  /* Скрытый интерактивный браузер-оверлей, синхронизированный с 3D-окном */
+  #browser-overlay {
+    position: fixed;
+    z-index: 4;
     display: none;
+    flex-direction: column;
+    background: rgba(15, 23, 42, 0.92);
+    border: 1px solid rgba(96, 165, 250, 0.5);
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.65);
   }
-  #pip-canvas { width: 100%; height: 100%; display: block; }
-  #pip-label {
-    position: absolute; bottom: 3px; left: 5px; right: 5px;
-    font-size: 9px; text-align: center; color: #fff;
-    background: rgba(0,0,0,0.55); border-radius: 4px; padding: 1px 4px;
+  #browser-bar {
+    display: flex; gap: 6px; padding: 8px;
+    background: rgba(30, 41, 59, 0.95);
+    border-bottom: 1px solid rgba(255,255,255,0.1);
   }
-
-  #crosshair {
-    position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
-    width: 10px; height: 10px; border-radius: 50%;
-    border: 2px solid rgba(255,255,255,0.55); pointer-events: none; z-index: 8;
-    display: none;
+  #browser-url {
+    flex: 1; background: rgba(15, 23, 42, 0.9);
+    border: 1px solid rgba(255,255,255,0.18);
+    border-radius: 8px; padding: 6px 10px;
+    color: #fff; font-size: 13px; outline: none;
   }
-  #hint-bar {
-    align-self: center; background: rgba(10, 15, 28, 0.72);
-    border: 1px solid rgba(255,255,255,0.12); border-radius: 20px;
-    padding: 6px 14px; font-size: 11px; color: #e2e8f0;
-    margin-bottom: 2px; max-width: 60%; text-align: center;
+  #browser-frame {
+    flex: 1; width: 100%; border: none; background: #fff;
   }
-  video#cam-video { display: none; }
 </style>
 </head>
 <body>
 
-<canvas id="gl"></canvas>
-<div id="crosshair"></div>
-
-<div id="start-overlay">
-  <h1>Horizon Home VR</h1>
-  <p>Поворачивайте телефон, чтобы осматривать комнату на 360°. Поднесите руку к задней камере и сожмите пальцы в кулак/щипок, чтобы взять предмет.</p>
-  <button id="btn-start" type="button">Запустить</button>
-  <div class="badge-zero">100% автономный движок • Без внешних библиотек • Мгновенный старт</div>
-</div>
+<video id="cam-video" playsinline autoplay muted></video>
+<canvas id="gl-canvas"></canvas>
 
 <div id="hud">
-  <div class="top-bar">
-    <div class="status-box" id="status-text">
-      <b>Движок:</b> WebGL Native<br>
-      <b>Гироскоп:</b> ожидание...<br>
-      <b>Камера:</b> ожидание...
-    </div>
-    <div class="controls-group">
-      <button class="hud-btn" id="btn-center" type="button">Центр взгляда</button>
-      <button class="hud-btn" id="btn-cam-toggle" type="button">Камера: Задняя</button>
-      <button class="hud-btn" id="btn-grab-sim" type="button">Хват: Авто (Камера)</button>
-    </div>
+  <div class="pill" id="status-box">
+    Гироскоп: ожидание...<br>
+    Камера: ожидание...
   </div>
-  <div id="hint-bar">Поднесите руку к задней камере и сожмите пальцы для захвата</div>
+  <div style="display:flex; gap:6px;">
+    <button class="btn-mini" id="btn-recenter">Центр меню</button>
+    <button class="btn-mini" id="btn-toggle-browser" style="display:none;">Закрыть веб</button>
+  </div>
 </div>
 
-<div id="pip-wrap">
-  <canvas id="pip-canvas" width="160" height="120"></canvas>
-  <div id="pip-label">Трекинг руки</div>
+<div id="gesture-badge">Жест: поиск руки...</div>
+
+<div id="hand-debug">
+  <canvas id="hand-canvas" width="160" height="120"></canvas>
 </div>
 
-<video id="cam-video" playsinline autoplay muted></video>
+<div id="browser-overlay">
+  <div id="browser-bar">
+    <button class="btn-mini" id="btn-b-home">Главная</button>
+    <input id="browser-url" type="text" value="https://ru.wikipedia.org" placeholder="Введите адрес или запрос...">
+    <button class="btn-mini" id="btn-b-go">Перейти</button>
+    <button class="btn-mini" id="btn-b-close" style="background:#dc2626;">✕</button>
+  </div>
+  <iframe id="browser-frame" sandbox="allow-scripts allow-same-origin allow-forms allow-popups"></iframe>
+</div>
+
+<div id="start-screen">
+  <h1>Horizon OS AR</h1>
+  <p>Задняя камера на весь экран, стабилизированный гироскоп без скачков оси α и 3D-меню с управлением указательным пальцем и щипком.</p>
+  <button id="btn-start">Запустить AR</button>
+</div>
 
 <script>
-(function() {
-  "use strict";
+(() => {
+  'use strict';
 
-  // =========================================================================
-  // 1. МАТЕМАТИКА 3D (ВЕКТОРЫ, МАТРИЦЫ 4x4, КВАТЕРНИОНЫ)
-  // =========================================================================
-  const M4 = {
-    identity() {
-      return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]);
-    },
-    multiply(a, b) {
-      const out = new Float32Array(16);
-      for (let c = 0; c < 4; c++) {
-        const b0 = b[c*4], b1 = b[c*4+1], b2 = b[c*4+2], b3 = b[c*4+3];
-        out[c*4]   = a[0]*b0 + a[4]*b1 + a[8]*b2  + a[12]*b3;
-        out[c*4+1] = a[1]*b0 + a[5]*b1 + a[9]*b2  + a[13]*b3;
-        out[c*4+2] = a[2]*b0 + a[6]*b1 + a[10]*b2 + a[14]*b3;
-        out[c*4+3] = a[3]*b0 + a[7]*b1 + a[11]*b2 + a[15]*b3;
+  // --- DOM ---
+  const video = document.getElementById('cam-video');
+  const glCanvas = document.getElementById('gl-canvas');
+  const handCanvas = document.getElementById('hand-canvas');
+  const handCtx = handCanvas.getContext('2d', { willReadFrequently: true });
+  const statusBox = document.getElementById('status-box');
+  const gestureBadge = document.getElementById('gesture-badge');
+  const startScreen = document.getElementById('start-screen');
+  const btnStart = document.getElementById('btn-start');
+  const btnRecenter = document.getElementById('btn-recenter');
+  const browserOverlay = document.getElementById('browser-overlay');
+  const browserUrl = document.getElementById('browser-url');
+  const browserFrame = document.getElementById('browser-frame');
+  const btnToggleBrowser = document.getElementById('btn-toggle-browser');
+
+  // --- МАТЕМАТИКА (МАТРИЦЫ И КВАТЕРНИОНЫ) ---
+  function mat4Identity() {
+    return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]);
+  }
+  function mat4Multiply(a, b) {
+    const out = new Float32Array(16);
+    for (let i = 0; i < 4; i++) {
+      const ai0 = a[i], ai1 = a[i+4], ai2 = a[i+8], ai3 = a[i+12];
+      out[i]    = ai0*b[0]  + ai1*b[1]  + ai2*b[2]  + ai3*b[3];
+      out[i+4]  = ai0*b[4]  + ai1*b[5]  + ai2*b[6]  + ai3*b[7];
+      out[i+8]  = ai0*b[8]  + ai1*b[9]  + ai2*b[10] + ai3*b[11];
+      out[i+12] = ai0*b[12] + ai1*b[13] + ai2*b[14] + ai3*b[15];
+    }
+    return out;
+  }
+  function mat4Perspective(fovRad, aspect, near, far) {
+    const f = 1.0 / Math.tan(fovRad * 0.5);
+    const nf = 1 / (near - far);
+    return new Float32Array([
+      f / aspect, 0, 0, 0,
+      0, f, 0, 0,
+      0, 0, (far + near) * nf, -1,
+      0, 0, 2 * far * near * nf, 0
+    ]);
+  }
+  function mat4FromQuatPos(q, p) {
+    const x = q[0], y = q[1], z = q[2], w = q[3];
+    const x2 = x + x, y2 = y + y, z2 = z + z;
+    const xx = x * x2, xy = x * y2, xz = x * z2;
+    const yy = y * y2, yz = y * z2, zz = z * z2;
+    const wx = w * x2, wy = w * y2, wz = w * z2;
+    return new Float32Array([
+      1 - (yy + zz), xy + wz, xz - wy, 0,
+      xy - wz, 1 - (xx + zz), yz + wx, 0,
+      xz + wy, yz - wx, 1 - (xx + yy), 0,
+      p[0], p[1], p[2], 1
+    ]);
+  }
+  function mat4InvertRigid(m) {
+    const out = new Float32Array(16);
+    out[0] = m[0]; out[1] = m[4]; out[2] = m[8]; out[3] = 0;
+    out[4] = m[1]; out[5] = m[5]; out[6] = m[9]; out[7] = 0;
+    out[8] = m[2]; out[9] = m[6]; out[10] = m[10]; out[11] = 0;
+    const tx = m[12], ty = m[13], tz = m[14];
+    out[12] = -(out[0]*tx + out[4]*ty + out[8]*tz);
+    out[13] = -(out[1]*tx + out[5]*ty + out[9]*tz);
+    out[14] = -(out[2]*tx + out[6]*ty + out[10]*tz);
+    out[15] = 1;
+    return out;
+  }
+  function quatMultiply(a, b) {
+    return [
+      a[3]*b[0] + a[0]*b[3] + a[1]*b[2] - a[2]*b[1],
+      a[3]*b[1] - a[0]*b[2] + a[1]*b[3] + a[2]*b[0],
+      a[3]*b[2] + a[0]*b[1] - a[1]*b[0] + a[2]*b[3],
+      a[3]*b[3] - a[0]*b[0] - a[1]*b[1] - a[2]*b[2]
+    ];
+  }
+  function quatNormalize(q) {
+    const l = Math.hypot(q[0], q[1], q[2], q[3]) || 1;
+    return [q[0]/l, q[1]/l, q[2]/l, q[3]/l];
+  }
+  function quatSlerp(a, b, t) {
+    let dot = a[0]*b[0] + a[1]*b[1] + a[2]*b[2] + a[3]*b[3];
+    let bx = b[0], by = b[1], bz = b[2], bw = b[3];
+    if (dot < 0) { dot = -dot; bx = -bx; by = -by; bz = -bz; bw = -bw; }
+    if (dot > 0.9995) {
+      return quatNormalize([
+        a[0] + t*(bx - a[0]),
+        a[1] + t*(by - a[1]),
+        a[2] + t*(bz - a[2]),
+        a[3] + t*(bw - a[3])
+      ]);
+    }
+    const theta0 = Math.acos(dot);
+    const theta = theta0 * t;
+    const sinTheta = Math.sin(theta);
+    const sinTheta0 = Math.sin(theta0);
+    const s0 = Math.cos(theta) - dot * sinTheta / sinTheta0;
+    const s1 = sinTheta / sinTheta0;
+    return [s0*a[0] + s1*bx, s0*a[1] + s1*by, s0*a[2] + s1*bz, s0*a[3] + s1*bw];
+  }
+  function quatFromAxisAngle(ax, ay, az, rad) {
+    const s = Math.sin(rad * 0.5);
+    return [ax * s, ay * s, az * s, Math.cos(rad * 0.5)];
+  }
+  function vec3TransformQuat(v, q) {
+    const x = v[0], y = v[1], z = v[2];
+    const qx = q[0], qy = q[1], qz = q[2], qw = q[3];
+    const ix = qw * x + qy * z - qz * y;
+    const iy = qw * y + qz * x - qx * z;
+    const iz = qw * z + qx * y - qy * x;
+    const iw = -qx * x - qy * y - qz * z;
+    return [
+      ix * qw + iw * -qx + iy * -qz - iz * -qy,
+      iy * qw + iw * -qy + iz * -qx - ix * -qz,
+      iz * qw + iw * -qz + ix * -qy - iy * -qx
+    ];
+  }
+
+  // --- СТАБИЛИЗИРОВАННЫЙ ГИРОСКОП (УСТРАНЕНИЕ СКАЧКОВ ОСИ ALPHA) ---
+  // Вместо скачущего магнитометра alpha при вертикальном наклоне телефона (gimbal lock при beta ~ 90°),
+  // мы строим кватернион из W3C углов, разворачиваем непрерывную ось alpha через unwrapping и сглаживаем SLERP,
+  // а при критическом наклоне (|cos(beta)| < 0.18) замораживаем магнитную коррекцию рысканья.
+  let gyroActive = false;
+  let camQuat = [0, 0, 0, 1];
+  let targetCamQuat = [0, 0, 0, 1];
+  let yawOffset = 0;
+  let lastRawAlpha = null;
+  let unwrappedAlpha = 0;
+  let touchYaw = 0, touchPitch = 0;
+  let isTouching = false, lastTouchX = 0, lastTouchY = 0;
+
+  const deg2rad = Math.PI / 180;
+  const qMinusHalfPiX = quatFromAxisAngle(1, 0, 0, -Math.PI / 2);
+
+  function computeDeviceQuat(alphaDeg, betaDeg, gammaDeg, screenAngleDeg) {
+    // 1. Разворот угла alpha без скачков 360 -> 0
+    if (lastRawAlpha === null) {
+      lastRawAlpha = alphaDeg;
+      unwrappedAlpha = alphaDeg;
+    } else {
+      let delta = alphaDeg - lastRawAlpha;
+      if (delta > 180) delta -= 360;
+      if (delta < -180) delta += 360;
+      // Подавление скачков компаса, когда телефон держится вертикально (beta ~ 75..105 град)
+      const betaRadCheck = betaDeg * deg2rad;
+      const horizFactor = Math.abs(Math.cos(betaRadCheck));
+      if (horizFactor < 0.22 && Math.abs(delta) > 8) {
+        delta = 0; // игнорируем выброс магнитометра в зоне сингулярности
       }
-      return out;
-    },
-    perspective(fovRad, aspect, near, far) {
-      const f = 1.0 / Math.tan(fovRad * 0.5);
-      const nf = 1.0 / (near - far);
-      return new Float32Array([
-        f / aspect, 0, 0, 0,
-        0, f, 0, 0,
-        0, 0, (far + near) * nf, -1,
-        0, 0, (2 * far * near) * nf, 0
-      ]);
-    },
-    translate(m, x, y, z) {
-      const t = M4.identity();
-      t[12] = x; t[13] = y; t[14] = z;
-      return M4.multiply(m, t);
-    },
-    scale(m, x, y, z) {
-      const s = M4.identity();
-      s[0] = x; s[5] = y; s[10] = z;
-      return M4.multiply(m, s);
-    },
-    rotateY(m, rad) {
-      const c = Math.cos(rad), s = Math.sin(rad);
-      const r = new Float32Array([c,0,-s,0, 0,1,0,0, s,0,c,0, 0,0,0,1]);
-      return M4.multiply(m, r);
-    },
-    rotateX(m, rad) {
-      const c = Math.cos(rad), s = Math.sin(rad);
-      const r = new Float32Array([1,0,0,0, 0,c,s,0, 0,-s,c,0, 0,0,0,1]);
-      return M4.multiply(m, r);
-    },
-    rotateZ(m, rad) {
-      const c = Math.cos(rad), s = Math.sin(rad);
-      const r = new Float32Array([c,s,0,0, -s,c,0,0, 0,0,1,0, 0,0,0,1]);
-      return M4.multiply(m, r);
-    },
-    fromQuat(q) {
-      const x = q[0], y = q[1], z = q[2], w = q[3];
-      const x2 = x + x, y2 = y + y, z2 = z + z;
-      const xx = x * x2, xy = x * y2, xz = x * z2;
-      const yy = y * y2, yz = y * z2, zz = z * z2;
-      const wx = w * x2, wy = w * y2, wz = w * z2;
-      return new Float32Array([
-        1 - (yy + zz), xy + wz,       xz - wy,       0,
-        xy - wz,       1 - (xx + zz), yz + wx,       0,
-        xz + wy,       yz - wx,       1 - (xx + yy), 0,
-        0,             0,             0,             1
-      ]);
-    },
-    invertRigid(m) {
-      // Инверсия матрицы поворота + переноса
-      const out = M4.identity();
-      out[0] = m[0]; out[1] = m[4]; out[2] = m[8];
-      out[4] = m[1]; out[5] = m[5]; out[6] = m[9];
-      out[8] = m[2]; out[9] = m[6]; out[10] = m[10];
-      const tx = m[12], ty = m[13], tz = m[14];
-      out[12] = -(out[0]*tx + out[4]*ty + out[8]*tz);
-      out[13] = -(out[1]*tx + out[5]*ty + out[9]*tz);
-      out[14] = -(out[2]*tx + out[6]*ty + out[10]*tz);
-      return out;
-    },
-    transformPoint(m, v) {
-      return [
-        m[0]*v[0] + m[4]*v[1] + m[8]*v[2]  + m[12],
-        m[1]*v[0] + m[5]*v[1] + m[9]*v[2]  + m[13],
-        m[2]*v[0] + m[6]*v[1] + m[10]*v[2] + m[14]
-      ];
-    },
-    normalMatrix3(m) {
-      return new Float32Array([
-        m[0], m[1], m[2],
-        m[4], m[5], m[6],
-        m[8], m[9], m[10]
-      ]);
+      unwrappedAlpha += delta;
+      lastRawAlpha = alphaDeg;
     }
+
+    const alpha = (unwrappedAlpha - yawOffset) * deg2rad;
+    const beta = betaDeg * deg2rad;
+    const gamma = gammaDeg * deg2rad;
+    const orient = (screenAngleDeg || 0) * deg2rad;
+
+    // Порядок Z-X'-Y'' (стандарт W3C DeviceOrientation)
+    const c1 = Math.cos(alpha / 2), s1 = Math.sin(alpha / 2);
+    const c2 = Math.cos(beta / 2),  s2 = Math.sin(beta / 2);
+    const c3 = Math.cos(gamma / 2), s3 = Math.sin(gamma / 2);
+
+    let q = [
+      s2 * c3 * c1 + c2 * s3 * s1,
+      c2 * s3 * c1 - s2 * c3 * s1,
+      c2 * c3 * s1 - s2 * s3 * c1,
+      c2 * c3 * c1 + s2 * s3 * s1
+    ];
+
+    // Поворот из системы координат экрана в мир
+    q = quatMultiply(q, qMinusHalfPiX);
+    const qScreen = quatFromAxisAngle(0, 0, 1, -orient);
+    q = quatMultiply(q, qScreen);
+    return quatNormalize(q);
+  }
+
+  function handleOrientation(e) {
+    if (e.alpha === null || e.beta === null || e.gamma === null) return;
+    gyroActive = true;
+    const screenAngle = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
+    const nextQ = computeDeviceQuat(e.alpha, e.beta, e.gamma, screenAngle);
+    targetCamQuat = nextQ;
+    statusBox.innerHTML = `Гироскоп: OK (α:${Math.round(unwrappedAlpha)}° β:${Math.round(e.beta)}°)<br>Камера: задняя (AR)`;
+  }
+
+  // Запасное управление пальцем (если датчик не отдал сигнал)
+  window.addEventListener('touchstart', (e) => {
+    if (e.target.closest('button, input, #browser-overlay')) return;
+    if (e.touches.length === 1) {
+      isTouching = true;
+      lastTouchX = e.touches[0].clientX;
+      lastTouchY = e.touches[0].clientY;
+    }
+  }, { passive: true });
+
+  window.addEventListener('touchmove', (e) => {
+    if (!isTouching || gyroActive) return;
+    const dx = e.touches[0].clientX - lastTouchX;
+    const dy = e.touches[0].clientY - lastTouchY;
+    lastTouchX = e.touches[0].clientX;
+    lastTouchY = e.touches[0].clientY;
+    touchYaw -= dx * 0.005;
+    touchPitch = Math.max(-1.2, Math.min(1.2, touchPitch - dy * 0.005));
+    const qY = quatFromAxisAngle(0, 1, 0, touchYaw);
+    const qX = quatFromAxisAngle(1, 0, 0, touchPitch);
+    targetCamQuat = quatNormalize(quatMultiply(qY, qX));
+  }, { passive: true });
+
+  window.addEventListener('touchend', () => { isTouching = false; });
+
+  // --- ЗАДНЯЯ КАМЕРА НА ВЕСЬ ЭКРАН ---
+  let camReady = false;
+  async function startRearCamera() {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: { ideal: 'environment' },
+          width: { ideal: 1280 },
+          height: { ideal: 720 }
+        },
+        audio: false
+      });
+      video.srcObject = stream;
+      await video.play();
+      camReady = true;
+      statusBox.innerHTML = `Гироскоп: ${gyroActive ? 'активен' : 'ожидание'}<br>Камера: задняя активна`;
+    } catch (err) {
+      statusBox.innerHTML = `Ошибка камеры: ${err.name}<br>Проверьте HTTPS и разрешения`;
+    }
+  }
+
+  // --- ТРЕКИНГ РУКИ (УКАЗАТЕЛЬНЫЙ ПАЛЕЦ + ЩИПОК) БЕЗ БИБЛИОТЕК ---
+  const handState = {
+    detected: false,
+    // Нормализованные координаты экрана [-1..1]
+    indexX: 0, indexY: 0,
+    pinchX: 0, pinchY: 0,
+    isPinching: false,
+    pinchFrames: 0,
+    justClicked: false,
+    wasPinching: false
   };
 
-  const Quat = {
-    identity() { return [0, 0, 0, 1]; },
-    multiply(a, b) {
-      return [
-        a[3]*b[0] + a[0]*b[3] + a[1]*b[2] - a[2]*b[1],
-        a[3]*b[1] - a[0]*b[2] + a[1]*b[3] + a[2]*b[0],
-        a[3]*b[2] + a[0]*b[1] - a[1]*b[0] + a[2]*b[3],
-        a[3]*b[3] - a[0]*b[0] - a[1]*b[1] - a[2]*b[2]
-      ];
-    },
-    conjugate(q) { return [-q[0], -q[1], -q[2], q[3]]; },
-    fromAxisAngle(ax, ay, az, rad) {
-      const half = rad * 0.5;
-      const s = Math.sin(half);
-      return [ax * s, ay * s, az * s, Math.cos(half)];
-    },
-    // Стандарт W3C DeviceOrientation -> WebGL Camera Quaternion
-    fromDeviceEuler(alphaDeg, betaDeg, gammaDeg, screenOrientDeg) {
-      const deg2rad = Math.PI / 180;
-      const alpha = alphaDeg * deg2rad;
-      const beta  = betaDeg  * deg2rad;
-      const gamma = gammaDeg * deg2rad;
-      const orient = screenOrientDeg * deg2rad;
+  function processHandTracking() {
+    if (!camReady || video.readyState < 2) return;
+    const w = handCanvas.width;
+    const h = handCanvas.height;
+    handCtx.drawImage(video, 0, 0, w, h);
+    const img = handCtx.getImageData(0, 0, w, h);
+    const data = img.data;
 
-      // Порядок углов Z-X'-Y''
-      const c1 = Math.cos(alpha * 0.5), s1 = Math.sin(alpha * 0.5);
-      const c2 = Math.cos(beta  * 0.5), s2 = Math.sin(beta  * 0.5);
-      const c3 = Math.cos(gamma * 0.5), s3 = Math.sin(gamma * 0.5);
+    // Сегментация кожи в пространстве YCbCr
+    const mask = new Uint8Array(w * h);
+    let count = 0;
+    let sumX = 0, sumY = 0;
+    let minX = w, maxX = 0, minY = h, maxY = 0;
 
-      const qDevice = [
-        s2 * c3 * c1 + c2 * s3 * s1,
-        c2 * s3 * c1 - s2 * c3 * s1,
-        c2 * c3 * s1 - s2 * s3 * c1,
-        c2 * c3 * c1 + s2 * s3 * s1
-      ];
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const idx = (y * w + x) * 4;
+        const r = data[idx], g = data[idx + 1], b = data[idx + 2];
+        const yVal = 0.299 * r + 0.587 * g + 0.114 * b;
+        const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
+        const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
 
-      // Поправка на то, что камера смотрит вдоль -Z, а экран телефона направлен вдоль +Z
-      const qCamOffset = [-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5)]; // -90 deg вокруг X
-      // Поправка на поворот экрана (портрет / альбом)
-      const qScreen = [0, 0, -Math.sin(orient * 0.5), Math.cos(orient * 0.5)];
-
-      return Quat.multiply(Quat.multiply(qDevice, qCamOffset), qScreen);
+        if (yVal > 55 && cr >= 133 && cr <= 178 && cb >= 77 && cb <= 127) {
+          const p = y * w + x;
+          mask[p] = 1;
+          count++;
+          sumX += x;
+          sumY += y;
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
     }
-  };
 
-  // =========================================================================
-  // 2. ИНИЦИАЛИЗАЦИЯ WEBGL И ШЕЙДЕРОВ (ОСВЕЩЕНИЕ + ПРОЦЕДУРНЫЕ УЗОРЫ)
-  // =========================================================================
-  const canvas = document.getElementById("gl");
-  const gl = canvas.getContext("webgl", { antialias: true, alpha: false });
+    if (count < 140) {
+      handState.detected = false;
+      handState.isPinching = false;
+      handState.wasPinching = false;
+      gestureBadge.textContent = 'Жест: наведите заднюю камеру на руку';
+      return;
+    }
+
+    handState.detected = true;
+    const cx = sumX / count;
+    const cy = sumY / count;
+
+    // Поиск самой верхней вытянутой точки (кончик указательного пальца)
+    let tipX = cx, tipY = cy;
+    let bestScore = -1e9;
+    for (let y = minY; y <= maxY; y++) {
+      for (let x = minX; x <= maxX; x++) {
+        if (mask[y * w + x]) {
+          // Указательный палец обычно выше центра ладони (меньше Y) и удалён от центра
+          const dist = Math.hypot(x - cx, y - cy);
+          const score = (cy - y) * 1.6 + dist * 0.5;
+          if (score > bestScore) {
+            bestScore = score;
+            tipX = x;
+            tipY = y;
+          }
+        }
+      }
+    }
+
+    // Определение щипка: когда большой и указательный пальцы сомкнуты,
+    // заполненность верхней части контура возрастает, а вытянутость падает
+    const boxW = Math.max(1, maxX - minX);
+    const boxH = Math.max(1, maxY - minY);
+    const solidity = count / (boxW * boxH);
+    const elongation = (cy - tipY) / boxH;
+
+    // Щипок распознаётся при компактном контуре (высокая плотность или малый вылет пальца)
+    const rawPinch = (solidity > 0.46 && elongation < 0.34);
+    if (rawPinch) {
+      handState.pinchFrames = Math.min(5, handState.pinchFrames + 1);
+    } else {
+      handState.pinchFrames = Math.max(0, handState.pinchFrames - 1);
+    }
+    const pinching = handState.pinchFrames >= 3;
+    handState.justClicked = (pinching && !handState.wasPinching);
+    handState.wasPinching = pinching;
+    handState.isPinching = pinching;
+
+    // Плавная фильтрация координат [-1..1]
+    const targetIX = (tipX / w) * 2 - 1;
+    const targetIY = 1 - (tipY / h) * 2;
+    const targetPX = (cx / w) * 2 - 1;
+    const targetPY = 1 - (cy / h) * 2;
+
+    handState.indexX += (targetIX - handState.indexX) * 0.35;
+    handState.indexY += (targetIY - handState.indexY) * 0.35;
+    handState.pinchX += (targetPX - handState.pinchX) * 0.35;
+    handState.pinchY += (targetPY - handState.pinchY) * 0.35;
+
+    // Отрисовка отладки на мини-канвасе
+    handCtx.strokeStyle = pinching ? '#22c55e' : '#38bdf8';
+    handCtx.lineWidth = 2;
+    handCtx.strokeRect(minX, minY, boxW, boxH);
+
+    // Точка указательного пальца (голубая)
+    handCtx.fillStyle = '#38bdf8';
+    handCtx.beginPath();
+    handCtx.arc(tipX, tipY, 4, 0, Math.PI * 2);
+    handCtx.fill();
+
+    // Центр щипка (зелёный)
+    handCtx.fillStyle = pinching ? '#22c55e' : '#f59e0b';
+    handCtx.beginPath();
+    handCtx.arc(cx, cy, 4, 0, Math.PI * 2);
+    handCtx.fill();
+
+    gestureBadge.textContent = pinching
+      ? 'Жест: ЩИПОК (перемещение / выбор)'
+      : 'Жест: УКАЗАТЕЛЬНЫЙ ПАЛЕЦ (наведение)';
+  }
+
+  // --- WEBGL 3D-ДВИЖОК С ПРОЗРАЧНЫМ ФОНОМ ---
+  const gl = glCanvas.getContext('webgl', { alpha: true, antialias: true });
+  gl.enable(gl.DEPTH_TEST);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
   const vsSource = `
     attribute vec3 aPos;
-    attribute vec3 aNorm;
-    uniform mat4 uProj;
-    uniform mat4 uView;
-    uniform mat4 uModel;
-    uniform mat3 uNormMat;
-    varying vec3 vNormal;
-    varying vec3 vWorldPos;
+    attribute vec2 aUv;
+    uniform mat4 uMVP;
+    varying vec2 vUv;
     void main() {
-      vec4 wp = uModel * vec4(aPos, 1.0);
-      vWorldPos = wp.xyz;
-      vNormal = normalize(uNormMat * aNorm);
-      gl_Position = uProj * uView * wp;
+      vUv = aUv;
+      gl_Position = uMVP * vec4(aPos, 1.0);
     }
   `;
-
   const fsSource = `
     precision mediump float;
-    varying vec3 vNormal;
-    varying vec3 vWorldPos;
-    uniform vec3 uColor;
-    uniform int uPattern;
-    uniform float uHighlight;
-    uniform vec3 uCamPos;
-
+    uniform sampler2D uTex;
+    uniform float uAlpha;
+    varying vec2 vUv;
     void main() {
-      vec3 N = normalize(vNormal);
-      vec3 base = uColor;
-
-      // Процедурные текстуры для живого окружения без внешних картинок
-      if (uPattern == 1) {
-        // Плитка / паркет пола
-        float gx = abs(fract(vWorldPos.x * 1.2) - 0.5);
-        float gz = abs(fract(vWorldPos.z * 1.2) - 0.5);
-        float seam = smoothstep(0.47, 0.49, max(gx, gz));
-        float grain = sin(vWorldPos.x * 18.0 + sin(vWorldPos.z * 4.0)) * 0.03;
-        base = mix(base + grain, base * 0.65, seam);
-      } else if (uPattern == 2) {
-        // Панорамное окно с закатным небом и горами Horizon
-        float h = clamp((vWorldPos.y - 0.4) / 2.4, 0.0, 1.0);
-        vec3 skyBottom = vec3(0.98, 0.58, 0.36);
-        vec3 skyMid    = vec3(0.45, 0.62, 0.92);
-        vec3 skyTop    = vec3(0.14, 0.25, 0.55);
-        vec3 sky = h < 0.45 ? mix(skyBottom, skyMid, h / 0.45) : mix(skyMid, skyTop, (h - 0.45) / 0.55);
-        // Силуэт далеких гор
-        float mountain = 0.22 + 0.12 * sin(vWorldPos.x * 1.3) + 0.06 * cos(vWorldPos.x * 3.1);
-        if (h < mountain) {
-          sky = mix(vec3(0.16, 0.20, 0.34), vec3(0.28, 0.32, 0.50), h / mountain);
-        }
-        // Солнце
-        float sunDist = length(vWorldPos.xy - vec2(0.8, 1.85));
-        sky += vec3(1.0, 0.85, 0.6) * smoothstep(0.55, 0.05, sunDist) * 0.85;
-        gl_FragColor = vec4(sky, 1.0);
-        return;
-      } else if (uPattern == 3) {
-        // Ковер с мягким геометрическим орнаментом
-        float ring = smoothstep(0.04, 0.0, abs(length(vWorldPos.xz - vec2(0.0, -1.6)) - 0.95));
-        base = mix(base, base * 1.28, ring);
-      }
-
-      // Освещение: теплый свет из окна + верхний светильник + контурный блик
-      vec3 lightDir1 = normalize(vec3(0.4, 0.85, -0.6));
-      vec3 lightDir2 = normalize(vec3(-0.6, 0.6, 0.5));
-      float diff1 = max(dot(N, lightDir1), 0.0);
-      float diff2 = max(dot(N, lightDir2), 0.0);
-
-      vec3 V = normalize(uCamPos - vWorldPos);
-      vec3 H = normalize(lightDir1 + V);
-      float spec = pow(max(dot(N, H), 0.0), 24.0) * 0.22;
-
-      vec3 ambient = vec3(0.36, 0.40, 0.48);
-      vec3 lit = base * (ambient + diff1 * vec3(1.0, 0.93, 0.84) * 0.72 + diff2 * vec3(0.65, 0.78, 1.0) * 0.35) + vec3(spec);
-
-      // Подсветка при наведении / захвате рукой
-      if (uHighlight > 0.01) {
-        float rim = 1.0 - max(dot(N, V), 0.0);
-        lit += vec3(0.2, 0.75, 1.0) * (0.22 + pow(rim, 2.0) * 0.55) * uHighlight;
-      }
-
-      gl_FragColor = vec4(lit, 1.0);
+      vec4 c = texture2D(uTex, vUv);
+      gl_FragColor = vec4(c.rgb, c.a * uAlpha);
     }
   `;
 
   function compileShader(type, src) {
-    const sh = gl.createShader(type);
-    gl.shaderSource(sh, src);
-    gl.compileShader(sh);
-    return sh;
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    return s;
   }
-
   const prog = gl.createProgram();
   gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, vsSource));
   gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, fsSource));
   gl.linkProgram(prog);
   gl.useProgram(prog);
 
-  const loc = {
-    aPos: gl.getAttribLocation(prog, "aPos"),
-    aNorm: gl.getAttribLocation(prog, "aNorm"),
-    uProj: gl.getUniformLocation(prog, "uProj"),
-    uView: gl.getUniformLocation(prog, "uView"),
-    uModel: gl.getUniformLocation(prog, "uModel"),
-    uNormMat: gl.getUniformLocation(prog, "uNormMat"),
-    uColor: gl.getUniformLocation(prog, "uColor"),
-    uPattern: gl.getUniformLocation(prog, "uPattern"),
-    uHighlight: gl.getUniformLocation(prog, "uHighlight"),
-    uCamPos: gl.getUniformLocation(prog, "uCamPos")
-  };
+  const aPosLoc = gl.getAttribLocation(prog, 'aPos');
+  const aUvLoc = gl.getAttribLocation(prog, 'aUv');
+  const uMVPLoc = gl.getUniformLocation(prog, 'uMVP');
+  const uTexLoc = gl.getUniformLocation(prog, 'uTex');
+  const uAlphaLoc = gl.getUniformLocation(prog, 'uAlpha');
 
-  // =========================================================================
-  // 3. ГЕНЕРАТОР 3D-ПРИМИТИВОВ (КУБ, СФЕРА, ЦИЛИНДР)
-  // =========================================================================
-  function createMesh(positions, normals) {
-    const vbo = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(positions), gl.STATIC_DRAW);
+  // Плоскость 1x1 для 3D-меню
+  const quadBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+    -0.5, -0.5, 0,  0, 1,
+     0.5, -0.5, 0,  1, 1,
+    -0.5,  0.5, 0,  0, 0,
+     0.5,  0.5, 0,  1, 0
+  ]), gl.STATIC_DRAW);
 
-    const nbo = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, nbo);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(normals), gl.STATIC_DRAW);
-
-    return { vbo, nbo, count: positions.length / 3 };
-  }
-
-  function buildBoxMesh() {
-    const p = [], n = [];
-    const faces = [
-      // +Z
-      { n:[0,0,1],  v:[[-.5,-.5,.5],[.5,-.5,.5],[.5,.5,.5], [-.5,-.5,.5],[.5,.5,.5],[-.5,.5,.5]] },
-      // -Z
-      { n:[0,0,-1], v:[[.5,-.5,-.5],[-.5,-.5,-.5],[-.5,.5,-.5], [.5,-.5,-.5],[-.5,.5,-.5],[.5,.5,-.5]] },
-      // +X
-      { n:[1,0,0],  v:[[.5,-.5,.5],[.5,-.5,-.5],[.5,.5,-.5], [.5,-.5,.5],[.5,.5,-.5],[.5,.5,.5]] },
-      // -X
-      { n:[-1,0,0], v:[[-.5,-.5,-.5],[-.5,-.5,.5],[-.5,.5,.5], [-.5,-.5,-.5],[-.5,.5,.5],[-.5,.5,-.5]] },
-      // +Y
-      { n:[0,1,0],  v:[[-.5,.5,.5],[.5,.5,.5],[.5,.5,-.5], [-.5,.5,.5],[.5,.5,-.5],[-.5,.5,-.5]] },
-      // -Y
-      { n:[0,-1,0], v:[[-.5,-.5,-.5],[.5,-.5,-.5],[.5,-.5,.5], [-.5,-.5,-.5],[.5,-.5,.5],[-.5,-.5,.5]] }
-    ];
-    for (const f of faces) {
-      for (const vert of f.v) {
-        p.push(vert[0], vert[1], vert[2]);
-        n.push(f.n[0], f.n[1], f.n[2]);
-      }
-    }
-    return createMesh(p, n);
-  }
-
-  function buildSphereMesh(latBands = 18, lonBands = 24) {
-    const p = [], n = [];
-    for (let lat = 0; lat < latBands; lat++) {
-      const th1 = (lat / latBands) * Math.PI;
-      const th2 = ((lat + 1) / latBands) * Math.PI;
-      for (let lon = 0; lon < lonBands; lon++) {
-        const ph1 = (lon / lonBands) * Math.PI * 2;
-        const ph2 = ((lon + 1) / lonBands) * Math.PI * 2;
-
-        const pt = (th, ph) => [
-          Math.sin(th) * Math.cos(ph),
-          Math.cos(th),
-          Math.sin(th) * Math.sin(ph)
-        ];
-        const v1 = pt(th1, ph1), v2 = pt(th2, ph1), v3 = pt(th2, ph2), v4 = pt(th1, ph2);
-        const tris = [v1, v2, v3, v1, v3, v4];
-        for (const v of tris) {
-          p.push(v[0]*0.5, v[1]*0.5, v[2]*0.5);
-          n.push(v[0], v[1], v[2]);
-        }
-      }
-    }
-    return createMesh(p, n);
-  }
-
-  const boxMesh = buildBoxMesh();
-  const sphereMesh = buildSphereMesh();
-
-  function drawMesh(mesh, modelMat, color, pattern = 0, highlight = 0) {
-    gl.bindBuffer(gl.ARRAY_BUFFER, mesh.vbo);
-    gl.enableVertexAttribArray(loc.aPos);
-    gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, 0, 0);
-
-    gl.bindBuffer(gl.ARRAY_BUFFER, mesh.nbo);
-    gl.enableVertexAttribArray(loc.aNorm);
-    gl.vertexAttribPointer(loc.aNorm, 3, gl.FLOAT, false, 0, 0);
-
-    gl.uniformMatrix4fv(loc.uModel, false, modelMat);
-    gl.uniformMatrix3fv(loc.uNormMat, false, M4.normalMatrix3(modelMat));
-    gl.uniform3fv(loc.uColor, color);
-    gl.uniform1i(loc.uPattern, pattern);
-    gl.uniform1f(loc.uHighlight, highlight);
-
-    gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
-  }
-
-  // =========================================================================
-  // 4. СЦЕНА КОМНАТЫ HORIZON HOME И ИНТЕРАКТИВНЫЕ ПРЕДМЕТЫ
-  // =========================================================================
-  const roomParts = [
-    // Пол (деревянный паркет)
-    { mesh: boxMesh, pos: [0, -0.05, 0], scale: [7.0, 0.1, 7.0], color: [0.68, 0.52, 0.36], pattern: 1 },
-    // Потолок
-    { mesh: boxMesh, pos: [0, 3.15, 0], scale: [7.0, 0.1, 7.0], color: [0.92, 0.94, 0.97], pattern: 0 },
-    // Левая стена
-    { mesh: boxMesh, pos: [-3.5, 1.55, 0], scale: [0.15, 3.2, 7.0], color: [0.86, 0.88, 0.92], pattern: 0 },
-    // Правая стена
-    { mesh: boxMesh, pos: [3.5, 1.55, 0], scale: [0.15, 3.2, 7.0], color: [0.86, 0.88, 0.92], pattern: 0 },
-    // Задняя стена
-    { mesh: boxMesh, pos: [0, 1.55, 3.5], scale: [7.0, 3.2, 0.15], color: [0.83, 0.85, 0.90], pattern: 0 },
-    // Передняя стена (нижняя часть под окном)
-    { mesh: boxMesh, pos: [0, 0.3, -3.5], scale: [7.0, 0.6, 0.2], color: [0.84, 0.86, 0.90], pattern: 0 },
-    // Передняя стена (верхняя балка)
-    { mesh: boxMesh, pos: [0, 2.95, -3.5], scale: [7.0, 0.4, 0.2], color: [0.84, 0.86, 0.90], pattern: 0 },
-    // Панорамное окно с видом Horizon
-    { mesh: boxMesh, pos: [0, 1.65, -3.55], scale: [6.8, 2.2, 0.05], color: [0.5, 0.7, 1.0], pattern: 2 },
-    // Оконные переплеты
-    { mesh: boxMesh, pos: [-1.7, 1.65, -3.48], scale: [0.08, 2.2, 0.08], color: [0.22, 0.25, 0.30], pattern: 0 },
-    { mesh: boxMesh, pos: [1.7, 1.65, -3.48], scale: [0.08, 2.2, 0.08], color: [0.22, 0.25, 0.30], pattern: 0 },
-    // Ковер в центре
-    { mesh: boxMesh, pos: [0, 0.005, -1.6], scale: [3.2, 0.015, 2.2], color: [0.28, 0.36, 0.52], pattern: 3 },
-    // Журнальный столик (столешница)
-    { mesh: boxMesh, pos: [0, 0.56, -1.55], scale: [1.55, 0.06, 0.85], color: [0.88, 0.84, 0.78], pattern: 0 },
-    // Ножки столика
-    { mesh: boxMesh, pos: [-0.68, 0.28, -1.9], scale: [0.06, 0.56, 0.06], color: [0.20, 0.22, 0.26], pattern: 0 },
-    { mesh: boxMesh, pos: [ 0.68, 0.28, -1.9], scale: [0.06, 0.56, 0.06], color: [0.20, 0.22, 0.26], pattern: 0 },
-    { mesh: boxMesh, pos: [-0.68, 0.28, -1.2], scale: [0.06, 0.56, 0.06], color: [0.20, 0.22, 0.26], pattern: 0 },
-    { mesh: boxMesh, pos: [ 0.68, 0.28, -1.2], scale: [0.06, 0.56, 0.06], color: [0.20, 0.22, 0.26], pattern: 0 },
-    // Диван слева
-    { mesh: boxMesh, pos: [-2.35, 0.32, -1.55],
+  // --- ДИНАМИЧЕСКАЯ ТЕКСТУРА 3D-МЕНЮ (HORIZON OS) ---
+  const uiCanvas = document.createElement('canvas');
+  uiCanvas.width = 1024;
+  uiCanv
