@@ -3,547 +3,676 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Horizon OS AR — Step 1 Fixed</title>
+<title>Horizon OS AR — Шаг 1 (v4)</title>
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    -webkit-user-select: none;
+  }
   html, body {
-    width: 100%; height: 100%; overflow: hidden; background: #070b14;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #060913;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    color: #fff; touch-action: none;
+    color: #fff;
   }
-  #camVideo {
-    position: fixed; inset: 0; width: 100%; height: 100%;
-    object-fit: cover; z-index: 1; background: #070b14;
+  #cam-video {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    object-fit: cover;
+    z-index: 1;
+    background: #080d1a;
   }
-  #glCanvas {
-    position: fixed; inset: 0; width: 100%; height: 100%;
-    z-index: 2; display: block;
+  #gl-canvas {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    z-index: 2;
+    pointer-events: auto;
+    touch-action: none;
   }
-  #procCanvas { display: none; }
-
-  /* Стартовый экран с максимально надёжной кнопкой */
-  #startOverlay {
-    position: fixed; inset: 0; z-index: 9999;
-    background: radial-gradient(circle at 50% 40%, #162447 0%, #070b14 80%);
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    padding: 24px; text-align: center;
+  #proc-canvas {
+    display: none;
+  }
+  /* Стартовый экран — максимально простой и отзывчивый */
+  #start-screen {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    background: radial-gradient(circle at 50% 35%, #162447 0%, #060913 100%);
+    z-index: 99999;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    text-align: center;
   }
   .logo-badge {
-    width: 72px; height: 72px; border-radius: 22px;
-    background: linear-gradient(135deg, #38bdf8, #3b82f6);
-    display: flex; align-items: center; justify-content: center;
-    font-size: 32px; font-weight: 800; margin-bottom: 20px;
-    box-shadow: 0 12px 35px rgba(56, 189, 248, 0.35);
+    width: 72px; height: 72px;
+    border-radius: 22px;
+    background: linear-gradient(135deg, #00e5ff, #2979ff);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 32px;
+    font-weight: 800;
+    box-shadow: 0 12px 32px rgba(0, 229, 255, 0.35);
+    margin-bottom: 20px;
   }
-  #startOverlay h1 { font-size: 26px; font-weight: 700; margin-bottom: 10px; letter-spacing: -0.3px; }
-  #startOverlay p {
-    font-size: 15px; color: #94a3b8; max-width: 340px; line-height: 1.5; margin-bottom: 28px;
+  h1 {
+    font-size: 26px;
+    font-weight: 700;
+    margin-bottom: 8px;
+    letter-spacing: 0.3px;
   }
-  #btnLaunch {
-    appearance: none; -webkit-appearance: none;
-    border: none; outline: none; cursor: pointer;
-    background: linear-gradient(135deg, #38bdf8 0%, #2563eb 100%);
-    color: #fff; font-size: 18px; font-weight: 700;
-    padding: 18px 36px; border-radius: 18px;
-    box-shadow: 0 10px 30px rgba(37, 99, 235, 0.5);
-    transition: transform 0.12s ease, opacity 0.12s ease;
-    pointer-events: auto; touch-action: manipulation;
+  p.sub {
+    font-size: 14px;
+    color: #94a3b8;
+    max-width: 320px;
+    line-height: 1.45;
+    margin-bottom: 28px;
   }
-  #btnLaunch:active { transform: scale(0.96); opacity: 0.9; }
-  #bootLog {
-    margin-top: 16px; font-size: 13px; color: #7dd3fc; min-height: 20px; max-width: 360px;
+  #start-btn {
+    display: inline-block;
+    width: 100%;
+    max-width: 290px;
+    padding: 18px 24px;
+    font-size: 17px;
+    font-weight: 700;
+    color: #04101c;
+    background: linear-gradient(135deg, #00f2fe 0%, #4facfe 100%);
+    border: none;
+    border-radius: 16px;
+    box-shadow: 0 8px 25px rgba(0, 242, 254, 0.4);
+    cursor: pointer;
+    touch-action: manipulation;
+    position: relative;
+    z-index: 100000;
   }
-
-  /* Верхний HUD */
-  #hudTop {
-    position: fixed; top: 12px; left: 12px; right: 12px; z-index: 20;
-    display: none; justify-content: space-between; align-items: center; pointer-events: none;
+  #start-btn:active {
+    transform: scale(0.96);
+    opacity: 0.9;
+  }
+  #status-box {
+    margin-top: 18px;
+    font-size: 13px;
+    color: #38bdf8;
+    min-height: 20px;
+    max-width: 320px;
+    word-wrap: break-word;
+  }
+  /* HUD и встроенный браузер поверх 3D */
+  #hud {
+    position: fixed;
+    top: 12px; left: 12px; right: 12px;
+    z-index: 10;
+    display: none;
+    justify-content: space-between;
+    align-items: center;
+    pointer-events: none;
   }
   .pill {
-    background: rgba(15, 23, 42, 0.72); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-    border: 1px solid rgba(255,255,255,0.14); border-radius: 999px;
-    padding: 7px 14px; font-size: 12px; color: #e2e8f0; pointer-events: auto;
+    background: rgba(10, 16, 30, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    padding: 7px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    color: #e2e8f0;
+    pointer-events: auto;
   }
-  #btnRecenter {
-    background: rgba(56, 189, 248, 0.25); border: 1px solid rgba(56, 189, 248, 0.5);
-    color: #fff; font-weight: 600; cursor: pointer;
+  #recenter-btn {
+    background: rgba(0, 229, 255, 0.2);
+    border: 1px solid rgba(0, 229, 255, 0.5);
+    color: #00f2fe;
+    font-weight: 600;
+    cursor: pointer;
   }
-
-  /* Подсказка жестов снизу */
-  #hudBottom {
-    position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 20;
-    display: none; background: rgba(15, 23, 42, 0.72);
-    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-    border: 1px solid rgba(255,255,255,0.12); border-radius: 16px;
-    padding: 8px 16px; font-size: 12px; color: #cbd5e1; white-space: nowrap;
+  /* Окно живого веб-браузера */
+  #live-browser {
+    position: fixed;
+    top: 56px; left: 5%; right: 5%; bottom: 24px;
+    background: #0f172a;
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    border-radius: 18px;
+    z-index: 50;
+    display: none;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.75);
   }
-
-  /* Живой 2D-оверлей браузера при открытии сайта */
-  #webModal {
-    position: fixed; inset: 14px; z-index: 50; display: none; flex-direction: column;
-    background: rgba(15, 23, 42, 0.94); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
-    border: 1px solid rgba(255,255,255,0.18); border-radius: 24px; overflow: hidden;
-    box-shadow: 0 24px 60px rgba(0,0,0,0.7);
+  .browser-bar {
+    display: flex;
+    gap: 8px;
+    padding: 10px;
+    background: #1e293b;
+    align-items: center;
   }
-  #webBar {
-    display: flex; align-items: center; gap: 8px; padding: 10px 12px;
-    background: rgba(30, 41, 59, 0.9); border-bottom: 1px solid rgba(255,255,255,0.1);
+  .browser-bar input {
+    flex: 1;
+    background: #0f172a;
+    border: 1px solid #334155;
+    color: #fff;
+    padding: 8px 12px;
+    border-radius: 10px;
+    font-size: 13px;
+    user-select: text;
+    -webkit-user-select: text;
   }
-  #webUrl {
-    flex: 1; background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(255,255,255,0.15);
-    border-radius: 12px; padding: 9px 12px; color: #fff; font-size: 14px; outline: none;
-    user-select: text; -webkit-user-select: text;
+  .browser-bar button {
+    background: #0284c7;
+    color: #fff;
+    border: none;
+    padding: 8px 12px;
+    border-radius: 10px;
+    font-weight: 600;
+    font-size: 13px;
   }
-  .web-btn {
-    border: none; border-radius: 12px; padding: 9px 14px; font-size: 13px; font-weight: 600;
-    cursor: pointer; color: #fff; background: #3b82f6;
+  .browser-bar button.close-b {
+    background: #ef4444;
   }
-  .web-btn.close { background: #ef4444; }
-  #webFrame { flex: 1; width: 100%; border: none; background: #fff; }
+  #browser-frame {
+    flex: 1;
+    width: 100%;
+    border: none;
+    background: #fff;
+  }
 </style>
 </head>
 <body>
 
-<video id="camVideo" playsinline muted autoplay></video>
-<canvas id="glCanvas"></canvas>
-<canvas id="procCanvas" width="96" height="72"></canvas>
+<video id="cam-video" autoplay playsinline muted></video>
+<canvas id="gl-canvas"></canvas>
+<canvas id="proc-canvas" width="160" height="120"></canvas>
 
-<div id="startOverlay">
+<div id="hud">
+  <div class="pill" id="sensor-hud">α: 0° | Жест: поиск</div>
+  <button class="pill" id="recenter-btn" onclick="recenterMenu()">Центрировать меню</button>
+</div>
+
+<div id="live-browser">
+  <div class="browser-bar">
+    <input type="text" id="url-input" value="https://ru.m.wikipedia.org" placeholder="Введите URL или запрос">
+    <button onclick="navigateBrowser()">Перейти</button>
+    <button class="close-b" onclick="closeLiveBrowser()">✕</button>
+  </div>
+  <iframe id="browser-frame" sandbox="allow-scripts allow-same-origin allow-forms"></iframe>
+</div>
+
+<div id="start-screen">
   <div class="logo-badge">H</div>
   <h1>Horizon OS AR</h1>
-  <p>Сквозная камера, стабилизированный гироскоп и 3D-меню с управлением указательным пальцем и щипком.</p>
-  <button id="btnLaunch" type="button">Запустить AR-пространство</button>
-  <div id="bootLog">Ожидание нажатия...</div>
-</div>
-
-<div id="hudTop">
-  <div class="pill" id="sensorBadge">α: 0° | Жест: поиск руки</div>
-  <button class="pill" id="btnRecenter" type="button">Центр меню</button>
-</div>
-
-<div id="hudBottom">☝️ Указательный — выбор &nbsp;•&nbsp; 🤏 Щипок — клик / перенос окна</div>
-
-<div id="webModal">
-  <div id="webBar">
-    <input id="webUrl" type="text" value="https://ru.m.wikipedia.org" placeholder="Введите адрес или запрос...">
-    <button class="web-btn" id="btnGo" type="button">Открыть</button>
-    <button class="web-btn close" id="btnCloseWeb" type="button">Закрыть</button>
-  </div>
-  <iframe id="webFrame" sandbox="allow-scripts allow-same-origin allow-forms"></iframe>
+  <p class="sub">Сквозная камера, стабилизированный гироскоп и 3D-меню с управлением пальцем и щипком</p>
+  <button id="start-btn" type="button" onclick="window.startApp(event)">Запустить AR</button>
+  <div id="status-box">Нажмите кнопку выше для старта</div>
 </div>
 
 <script>
-(function() {
-  "use strict";
+// Глобальный перехват ошибок для диагностики на телефоне
+window.onerror = function(msg, url, line) {
+  var box = document.getElementById('status-box');
+  if (box) box.innerText = 'Ошибка JS (стр. ' + line + '): ' + msg;
+};
 
-  var btnLaunch = document.getElementById("btnLaunch");
-  var bootLog = document.getElementById("bootLog");
-  var startOverlay = document.getElementById("startOverlay");
-  var hudTop = document.getElementById("hudTop");
-  var hudBottom = document.getElementById("hudBottom");
-  var sensorBadge = document.getElementById("sensorBadge");
-  var btnRecenter = document.getElementById("btnRecenter");
-  var video = document.getElementById("camVideo");
-  var glCanvas = document.getElementById("glCanvas");
-  var procCanvas = document.getElementById("procCanvas");
-  var procCtx = procCanvas.getContext("2d", { willReadFrequently: true });
+var appStarted = false;
 
-  var webModal = document.getElementById("webModal");
-  var webUrl = document.getElementById("webUrl");
-  var webFrame = document.getElementById("webFrame");
-  var btnGo = document.getElementById("btnGo");
-  var btnCloseWeb = document.getElementById("btnCloseWeb");
+window.startApp = function(e) {
+  if (e) {
+    e.preventDefault();
+    e.stopPropagation();
+  }
+  if (appStarted) return;
+  appStarted = true;
 
-  var launched = false;
+  var box = document.getElementById('status-box');
+  if (box) box.innerText = 'Запуск модулей...';
 
-  function logBoot(msg) {
-    if (bootLog) bootLog.textContent = msg;
+  // 1. Запрос разрешения гироскопа (строго синхронно внутри обработчика клика для iOS)
+  try {
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      DeviceOrientationEvent.requestPermission().then(function(state) {
+        if (state === 'granted') initSensors();
+      }).catch(function(err) {
+        console.log('Sensor perm:', err);
+      });
+    } else {
+      initSensors();
+    }
+  } catch (err) {}
+
+  // 2. Мгновенно убираем заставку и показываем HUD + 3D сцену
+  var startScreen = document.getElementById('start-screen');
+  if (startScreen) startScreen.style.display = 'none';
+  var hud = document.getElementById('hud');
+  if (hud) hud.style.display = 'flex';
+
+  // 3. Запускаем WebGL-сцену
+  try {
+    initWebGL();
+  } catch (err) {
+    alert('Ошибка WebGL: ' + err.message);
   }
 
-  /* ---------------------------------------------------------
-     1. МАТЕМАТИКА И СТАБИЛИЗАЦИЯ ОСИ ALPHA (БЕЗ СКАЧКОВ)
-     --------------------------------------------------------- */
-  var orient = {
-    hasData: false,
-    rawAlpha: 0,
-    unwrappedAlpha: 0,
-    lastAlpha: null,
-    smoothYaw: 0,
-    smoothPitch: 0,
-    baseYaw: 0
-  };
+  // 4. Запускаем камеру в фоне (не блокируя интерфейс)
+  startCamera();
+};
 
-  function onDeviceOrientation(e) {
-    if (e.alpha === null && e.beta === null) return;
-    orient.hasData = true;
-    var a = e.alpha || 0;
-    var b = e.beta || 0;
+// Дублируем привязку на touchend для мгновенного срабатывания на сенсорных экранах
+(function() {
+  var btn = document.getElementById('start-btn');
+  if (btn) {
+    btn.addEventListener('touchend', function(e) {
+      window.startApp(e);
+    }, { passive: false });
+  }
+})();
 
-    if (orient.lastAlpha === null) {
-      orient.lastAlpha = a;
-      orient.unwrappedAlpha = a;
+// ==================== КАМЕРА ====================
+var videoEl = document.getElementById('cam-video');
+var cameraReady = false;
+
+function startCamera() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    return;
+  }
+  navigator.mediaDevices.getUserMedia({
+    video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+    audio: false
+  }).then(function(stream) {
+    videoEl.srcObject = stream;
+    videoEl.onloadedmetadata = function() {
+      videoEl.play();
+      cameraReady = true;
+    };
+  }).catch(function(err) {
+    // Если задняя камера недоступна, пробуем любую
+    navigator.mediaDevices.getUserMedia({ video: true, audio: false }).then(function(stream) {
+      videoEl.srcObject = stream;
+      videoEl.play();
+      cameraReady = true;
+    }).catch(function() {});
+  });
+}
+
+// ==================== СТАБИЛИЗАЦИЯ ОСИ ALPHA (ГИРОСКОП) ====================
+var rawAlpha = 0, rawBeta = 90, rawGamma = 0;
+var unwrappedAlpha = 0;
+var lastRawAlpha = null;
+var smoothYaw = 0, smoothPitch = 0;
+var baseYaw = null;
+
+function initSensors() {
+  window.addEventListener('deviceorientation', function(e) {
+    if (e.alpha === null) return;
+    var a = e.alpha;
+    var b = e.beta !== null ? e.beta : 90;
+    var g = e.gamma !== null ? e.gamma : 0;
+
+    // 1. Разворот угла alpha без скачков через 0/360
+    if (lastRawAlpha === null) {
+      lastRawAlpha = a;
+      unwrappedAlpha = a;
     } else {
-      var delta = a - orient.lastAlpha;
+      var delta = a - lastRawAlpha;
       if (delta > 180) delta -= 360;
       if (delta < -180) delta += 360;
 
-      // Подавление скачков магнитометра при вертикальном положении телефона (beta около 80..100)
-      var verticalFactor = Math.abs(Math.abs(b) - 90);
-      if (verticalFactor < 12 && Math.abs(delta) > 8) {
-        delta *= 0.08;
+      // 2. Подавление скачков при вертикальном наклоне (gimbal lock около beta = 90°)
+      var tiltFactor = Math.abs(Math.cos(b * Math.PI / 180));
+      // Когда телефон стоит почти вертикально (tiltFactor < 0.25), магнитометр начинает шуметь:
+      // фильтруем резкие выбросы > 12 градусов за кадр
+      if (tiltFactor < 0.25 && Math.abs(delta) > 12) {
+        delta *= 0.15;
       }
-      // Отсечка резких аппаратных выбросов (> 45 град за кадр)
-      if (Math.abs(delta) > 45) {
-        delta = 0;
-      }
+      // Ограничиваем максимальную угловую скорость за один тик датчика
+      if (delta > 25) delta = 25;
+      if (delta < -25) delta = -25;
 
-      orient.unwrappedAlpha += delta;
-      orient.lastAlpha = a;
+      unwrappedAlpha += delta;
+      lastRawAlpha = a;
     }
 
-    // Плавное экспоненциальное сглаживание (SLERP-эквивалент для углов)
-    var targetYaw = orient.unwrappedAlpha;
-    var targetPitch = Math.max(-55, Math.min(55, b - 75));
-    orient.smoothYaw += (targetYaw - orient.smoothYaw) * 0.14;
-    orient.smoothPitch += (targetPitch - orient.smoothPitch) * 0.14;
-  }
+    rawAlpha = unwrappedAlpha;
+    rawBeta = b;
+    rawGamma = g;
 
-  function startSensors() {
-    try {
-      if (typeof DeviceOrientationEvent !== "undefined" &&
-          typeof DeviceOrientationEvent.requestPermission === "function") {
-        DeviceOrientationEvent.requestPermission().then(function(res) {
-          if (res === "granted") {
-            window.addEventListener("deviceorientation", onDeviceOrientation, true);
-          }
-        }).catch(function() {});
-      } else {
-        window.addEventListener("deviceorientation", onDeviceOrientation, true);
-      }
-    } catch (err) {}
-  }
-
-  function startCamera() {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      logBoot("Камера недоступна в этом браузере — запуск в режиме без камеры.");
-      return Promise.resolve();
+    if (baseYaw === null) {
+      baseYaw = rawAlpha;
     }
-    return navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
-      audio: false
-    }).then(function(stream) {
-      video.srcObject = stream;
-      return video.play();
-    }).catch(function(err) {
-      logBoot("Камера не разрешена (" + err.name + "), продолжаем без неё.");
-    });
+  }, true);
+}
+
+function recenterMenu() {
+  baseYaw = rawAlpha;
+  menuPos.x = 0;
+  menuPos.y = 0.05;
+  menuPos.z = -1.35;
+}
+
+// ==================== ТРЕКИНГ ПАЛЬЦА И ЩИПКА ПО КАМЕРЕ ====================
+var procCanvas = document.getElementById('proc-canvas');
+var procCtx = procCanvas.getContext('2d', { willReadFrequently: true });
+
+var handState = {
+  detected: false,
+  x: 0.5, // нормализованные 0..1
+  y: 0.5,
+  pinching: false,
+  justPinched: false,
+  justTapped: false
+};
+var prevPinching = false;
+var tapCooldown = 0;
+
+function processHandTracking() {
+  if (!cameraReady || videoEl.readyState < 2) return;
+  var w = procCanvas.width;
+  var h = procCanvas.height;
+  procCtx.drawImage(videoEl, 0, 0, w, h);
+  var img = procCtx.getImageData(0, 0, w, h).data;
+
+  var sumX = 0, sumY = 0, count = 0;
+  var minY = h, tipX = 0;
+  var maxY = 0;
+
+  // Поиск пикселей кожи в пространстве YCbCr
+  for (var y = 8; y < h - 8; y += 2) {
+    for (var x = 8; x < w - 8; x += 2) {
+      var idx = (y * w + x) * 4;
+      var r = img[idx], g = img[idx + 1], b = img[idx + 2];
+      var cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
+      var cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
+
+      if (r > 75 && g > 40 && b > 20 && r > g && r > b && Math.abs(r - g) > 12 &&
+          cr >= 133 && cr <= 178 && cb >= 77 && cb <= 127) {
+        sumX += x;
+        sumY += y;
+        count++;
+        if (y < minY) {
+          minY = y;
+          tipX = x;
+        }
+        if (y > maxY) maxY = y;
+      }
+    }
   }
 
-  /* ---------------------------------------------------------
-     2. ТЕКСТУРА UI ДЛЯ 3D-ПАНЕЛИ HORIZON OS
-     --------------------------------------------------------- */
-  var uiCanvas = document.createElement("canvas");
-  uiCanvas.width = 1024;
-  uiCanvas.height = 680;
-  var uiCtx = uiCanvas.getContext("2d");
+  if (count > 35 && count < (w * h * 0.18)) {
+    handState.detected = true;
+    var cx = sumX / count;
+    var cy = sumY / count;
+    // Кончик указательного пальца — самая верхняя точка контура
+    var targetX = (tipX * 0.7 + cx * 0.3) / w;
+    var targetY = (minY * 0.75 + cy * 0.25) / h;
 
-  var appState = {
-    tab: "apps", // "settings" | "apps" | "games"
-    cursorX: 0.5,
-    cursorY: 0.5,
-    cursorVisible: false,
-    isPinching: false,
-    wasPinching: false,
-    isDraggingPanel: false,
-    dragStartPointer: { x: 0, y: 0 },
-    dragStartPanel: { x: 0, y: 0 },
-    panelPos: { x: 0, y: 0.04, z: -1.75 },
-    panelScale: 1.0,
-    brightness: 85,
-    handTrackingOn: true,
-    browserUrl: "https://ru.m.wikipedia.org",
-    browserTitle: "Википедия — Свободная энциклопедия",
-    browserSnippet: "Добро пожаловать в встроенный AR-браузер Horizon OS. Выберите сайт или нажмите «Открыть живой сайт».",
-    uiDirty: true
+    handState.x += (targetX - handState.x) * 0.35;
+    handState.y += (targetY - handState.y) * 0.35;
+
+    // Оценка щипка: отношение вертикальной вытянутости к площади контура
+    var spanY = Math.max(1, maxY - minY);
+    var compactness = count / (spanY * spanY);
+    var isPinch = compactness > 0.42 && spanY < h * 0.35;
+
+    handState.justPinched = isPinch && !prevPinching;
+    handState.pinching = isPinch;
+    prevPinching = isPinch;
+
+    // Имитация быстрого тапа указательным пальцем при резком продвижении вверх/в центр
+    if (tapCooldown > 0) tapCooldown--;
+    if (handState.justPinched && tapCooldown === 0) {
+      handState.justTapped = true;
+      tapCooldown = 18;
+    } else {
+      handState.justTapped = false;
+    }
+  } else {
+    handState.detected = false;
+    handState.pinching = false;
+    handState.justPinched = false;
+    handState.justTapped = false;
+    prevPinching = false;
+  }
+}
+
+// ==================== СОСТОЯНИЕ 3D-МЕНЮ HORIZON OS ====================
+var activeTab = 'apps'; // 'settings' | 'apps' | 'games'
+var menuPos = { x: 0, y: 0.05, z: -1.35 };
+var isDraggingMenu = false;
+var dragOffset = { x: 0, y: 0 };
+
+// Настройки внутри вкладки "Настройки"
+var settingsState = {
+  stabilization: true,
+  passthroughDim: false,
+  handCursor: true
+};
+
+// Состояние встроенного браузера в 3D-карточке
+var browserCardOpen = false;
+var browserBookmarks = [
+  { title: 'Википедия', url: 'https://ru.m.wikipedia.org', desc: 'Свободная энциклопедия' },
+  { title: 'Новости науки', url: 'https://nplus1.ru', desc: 'Научно-популярное издание' },
+  { title: 'Погода', url: 'https://yandex.ru/pogoda', desc: 'Прогноз погоды онлайн' }
+];
+var selectedBookmark = 0;
+
+// Генерация текстуры 3D-панели на 2D-canvas
+var uiCanvas = document.createElement('canvas');
+uiCanvas.width = 1024;
+uiCanvas.height = 768;
+var uiCtx = uiCanvas.getContext('2d');
+var uiNeedsRedraw = true;
+
+// Интерактивные зоны внутри 1024x768 UI-текстуры
+var hitZones = [];
+
+function addHitZone(id, x, y, w, h, action) {
+  hitZones.push({ id: id, x: x, y: y, w: w, h: h, action: action });
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function drawUITexture(cursorUV, hoveringId) {
+  hitZones = [];
+  var ctx = uiCtx;
+  var W = 1024, H = 768;
+  ctx.clearRect(0, 0, W, H);
+
+  // Полупрозрачная стеклянная подложка Horizon OS
+  var grad = ctx.createLinearGradient(0, 0, W, H);
+  grad.addColorStop(0, 'rgba(13, 22, 42, 0.86)');
+  grad.addColorStop(1, 'rgba(8, 14, 28, 0.90)');
+  ctx.fillStyle = grad;
+  roundRect(ctx, 24, 20, W - 48, H - 130, 44);
+  ctx.fill();
+
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = isDraggingMenu ? '#00f2fe' : 'rgba(125, 211, 252, 0.35)';
+  ctx.stroke();
+
+  // Верхняя полоса перетаскивания (щипком)
+  ctx.fillStyle = isDraggingMenu ? '#00f2fe' : 'rgba(255, 255, 255, 0.35)';
+  roundRect(ctx, W / 2 - 90, 38, 180, 10, 5);
+  ctx.fill();
+  addHitZone('drag-bar', 24, 20, W - 48, 65, function() {});
+
+  // Заголовок окна
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = 'bold 34px sans-serif';
+  ctx.textAlign = 'left';
+  var titleMap = {
+    'settings': 'Настройки системы',
+    'apps': 'Приложения',
+    'games': 'Игры'
   };
+  ctx.fillText(titleMap[activeTab], 68, 115);
 
-  var hitRegions = [];
+  ctx.fillStyle = '#38bdf8';
+  ctx.font = '20px sans-serif';
+  ctx.textAlign = 'right';
+  ctx.fillText('Horizon OS 1.0', W - 68, 112);
 
-  function roundRect(ctx, x, y, w, h, r) {
-    ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.arcTo(x + w, y, x + w, y + h, r);
-    ctx.arcTo(x + w, y + h, x, y + h, r);
-    ctx.arcTo(x, y + h, x, y, r);
-    ctx.arcTo(x, y, x + w, y, r);
-    ctx.closePath();
-  }
-
-  function renderUITexture() {
-    var W = uiCanvas.width;
-    var H = uiCanvas.height;
-    var ctx = uiCtx;
-    hitRegions = [];
-
-    ctx.clearRect(0, 0, W, H);
-
-    // Главное окно (стеклянный стиль Horizon OS)
-    var winX = 32, winY = 24, winW = W - 64, winH = H - 130;
-    var grad = ctx.createLinearGradient(winX, winY, winX, winY + winH);
-    grad.addColorStop(0, "rgba(18, 28, 48, 0.90)");
-    grad.addColorStop(1, "rgba(10, 16, 30, 0.94)");
-    ctx.fillStyle = grad;
-    roundRect(ctx, winX, winY, winW, winH, 38);
-    ctx.fill();
-
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = appState.isDraggingPanel ? "rgba(56, 189, 248, 0.95)" : "rgba(255, 255, 255, 0.22)";
-    ctx.stroke();
-
-    // Верхняя зона перетаскивания (Drag Handle)
-    ctx.fillStyle = "rgba(255, 255, 255, 0.35)";
-    roundRect(ctx, W / 2 - 70, winY + 14, 140, 8, 4);
-    ctx.fill();
-    hitRegions.push({ id: "drag_bar", x: winX, y: winY, w: winW, h: 58 });
-
-    // Заголовок окна
-    ctx.fillStyle = "#f8fafc";
-    ctx.font = "bold 28px sans-serif";
-    ctx.textAlign = "left";
-    var titleMap = {
-      settings: "Настройки системы",
-      apps: "Приложения • Браузер",
-      games: "Игры"
-    };
-    ctx.fillText(titleMap[appState.tab], winX + 36, winY + 74);
-
-    ctx.fillStyle = "#38bdf8";
-    ctx.font = "600 18px sans-serif";
-    ctx.textAlign = "right";
-    ctx.fillText("Horizon OS 1.0", winX + winW - 36, winY + 72);
-
-    // Контент вкладок
-    var cx = winX + 36;
-    var cy = winY + 106;
-    var cw = winW - 72;
-    var ch = winH - 136;
-
-    if (appState.tab === "apps") {
-      // Встроенный 3D-Браузер
-      ctx.fillStyle = "rgba(30, 41, 59, 0.85)";
-      roundRect(ctx, cx, cy, cw, ch, 26);
+  // ========== КОНТЕНТ ВКЛАДОК ==========
+  if (activeTab === 'settings') {
+    var items = [
+      { key: 'stabilization', label: 'Стабилизация оси α (Anti-Gimbal)', val: settingsState.stabilization },
+      { key: 'passthroughDim', label: 'Затемнение фона камеры', val: settingsState.passthroughDim },
+      { key: 'handCursor', label: 'Лазерный курсор указательного пальца', val: settingsState.handCursor }
+    ];
+    for (var i = 0; i < items.length; i++) {
+      var iy = 165 + i * 115;
+      var id = 'set_' + items[i].key;
+      var hov = hoveringId === id;
+      ctx.fillStyle = hov ? 'rgba(56, 189, 248, 0.25)' : 'rgba(30, 41, 59, 0.75)';
+      roundRect(ctx, 64, iy, W - 128, 92, 24);
       ctx.fill();
-      ctx.strokeStyle = "rgba(148, 163, 184, 0.25)";
+
+      ctx.fillStyle = '#f1f5f9';
+      ctx.font = '26px sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(items[i].label, 96, iy + 55);
+
+      // Переключатель
+      ctx.fillStyle = items[i].val ? '#00e5ff' : '#475569';
+      roundRect(ctx, W - 190, iy + 24, 96, 44, 22);
+      ctx.fill();
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.arc(items[i].val ? W - 116 : W - 168, iy + 46, 16, 0, Math.PI * 2);
+      ctx.fill();
+
+      (function(k) {
+        addHitZone(id, 64, iy, W - 128, 92, function() {
+          settingsState[k] = !settingsState[k];
+        });
+      })(items[i].key);
+    }
+  } else if (activeTab === 'apps') {
+    if (!browserCardOpen) {
+      // Иконка приложения "Браузер"
+      var bx = 72, by = 165, bw = 240, bh = 250;
+      var bHov = hoveringId === 'app_browser';
+      ctx.fillStyle = bHov ? 'rgba(14, 165, 233, 0.35)' : 'rgba(30, 41, 59, 0.85)';
+      roundRect(ctx, bx, by, bw, bh, 32);
+      ctx.fill();
+      ctx.strokeStyle = bHov ? '#00f2fe' : 'rgba(255,255,255,0.12)';
       ctx.lineWidth = 2;
       ctx.stroke();
 
-      // Адресная строка внутри 3D-браузера
-      ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
-      roundRect(ctx, cx + 20, cy + 20, cw - 210, 52, 16);
-      ctx.fill();
-      ctx.fillStyle = "#e2e8f0";
-      ctx.font = "20px sans-serif";
-      ctx.textAlign = "left";
-      ctx.fillText("🔒 " + appState.browserUrl, cx + 38, cy + 53);
-
-      // Кнопка "Открыть живой сайт"
-      ctx.fillStyle = "#2563eb";
-      roundRect(ctx, cx + cw - 176, cy + 20, 156, 52, 16);
-      ctx.fill();
-      ctx.fillStyle = "#ffffff";
-      ctx.font = "bold 18px sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText("Живой сайт ↗", cx + cw - 98, cy + 53);
-      hitRegions.push({ id: "open_live_web", x: cx + cw - 176, y: cy + 20, w: 156, h: 52 });
-
-      // Закладки быстрого доступа
-      var bookmarks = [
-        { label: "Википедия", url: "https://ru.m.wikipedia.org", desc: "Свободная энциклопедия с миллионами статей на русском языке." },
-        { label: "Новости", url: "https://lenta.ru", desc: "Главные мировые и локальные события в реальном времени." },
-        { label: "Погода", url: "https://yandex.ru/pogoda", desc: "Подробный прогноз температуры, осадков и ветра." }
-      ];
-
-      for (var i = 0; i < bookmarks.length; i++) {
-        var bx = cx + 20 + i * ((cw - 60) / 3 + 10);
-        var bw = (cw - 60) / 3;
-        var by = cy + 90;
-        var activeBm = (appState.browserUrl === bookmarks[i].url);
-
-        ctx.fillStyle = activeBm ? "rgba(56, 189, 248, 0.28)" : "rgba(15, 23, 42, 0.65)";
-        roundRect(ctx, bx, by, bw, 46, 14);
-        ctx.fill();
-        ctx.strokeStyle = activeBm ? "#38bdf8" : "rgba(255,255,255,0.12)";
-        ctx.stroke();
-
-        ctx.fillStyle = "#f8fafc";
-        ctx.font = "bold 18px sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText(bookmarks[i].label, bx + bw / 2, by + 30);
-
-        hitRegions.push({
-          id: "bm_" + i,
-          url: bookmarks[i].url,
-          title: bookmarks[i].label,
-          desc: bookmarks[i].desc,
-          x: bx, y: by, w: bw, h: 46
-        });
-      }
-
-      // Превью страницы внутри 3D-окна
-      ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
-      roundRect(ctx, cx + 20, cy + 154, cw - 40, ch - 174, 18);
-      ctx.fill();
-
-      ctx.fillStyle = "#38bdf8";
-      ctx.font = "bold 24px sans-serif";
-      ctx.textAlign = "left";
-      ctx.fillText(appState.browserTitle, cx + 44, cy + 200);
-
-      ctx.fillStyle = "#cbd5e1";
-      ctx.font = "20px sans-serif";
-      ctx.fillText(appState.browserSnippet, cx + 44, cy + 240);
-
-      ctx.fillStyle = "#94a3b8";
-      ctx.font = "18px sans-serif";
-      ctx.fillText("Совет: нажмите «Живой сайт ↗» указательным пальцем + щипок,", cx + 44, cy + 290);
-      ctx.fillText("чтобы открыть интерактивную веб-страницу с вводом адреса.", cx + 44, cy + 318);
-
-    } else if (appState.tab === "settings") {
-      // Карточка 1: Яркость и масштаб
-      ctx.fillStyle = "rgba(30, 41, 59, 0.85)";
-      roundRect(ctx, cx, cy, cw, 110, 22);
-      ctx.fill();
-
-      ctx.fillStyle = "#f8fafc";
-      ctx.font = "bold 22px sans-serif";
-      ctx.textAlign = "left";
-      ctx.fillText("Масштаб 3D-интерфейса: " + Math.round(appState.panelScale * 100) + "%", cx + 28, cy + 44);
-      ctx.fillStyle = "#94a3b8";
-      ctx.font = "18px sans-serif";
-      ctx.fillText("Настройте размер пространственного окна под дистанцию", cx + 28, cy + 78);
-
-      // Кнопки - и +
-      ctx.fillStyle = "rgba(56, 189, 248, 0.25)";
-      roundRect(ctx, cx + cw - 170, cy + 28, 64, 54, 14);
-      ctx.fill();
-      roundRect(ctx, cx + cw - 92, cy + 28, 64, 54, 14);
-      ctx.fill();
-
-      ctx.fillStyle = "#fff";
-      ctx.font = "bold 28px sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText("−", cx + cw - 138, cy + 65);
-      ctx.fillText("+", cx + cw - 60, cy + 65);
-
-      hitRegions.push({ id: "scale_down", x: cx + cw - 170, y: cy + 28, w: 64, h: 54 });
-      hitRegions.push({ id: "scale_up", x: cx + cw - 92, y: cy + 28, w: 64, h: 54 });
-
-      // Карточка 2: Сброс позиции
-      var cy2 = cy + 130;
-      ctx.fillStyle = "rgba(30, 41, 59, 0.85)";
-      roundRect(ctx, cx, cy2, cw, 110, 22);
-      ctx.fill();
-
-      ctx.fillStyle = "#f8fafc";
-      ctx.font = "bold 22px sans-serif";
-      ctx.textAlign = "left";
-      ctx.fillText("Центрировать окно и ось α", cx + 28, cy2 + 44);
-      ctx.fillStyle = "#94a3b8";
-      ctx.font = "18px sans-serif";
-      ctx.fillText("Вернуть меню строго перед взглядом пользователя", cx + 28, cy2 + 78);
-
-      ctx.fillStyle = "#2563eb";
-      roundRect(ctx, cx + cw - 180, cy2 + 28, 152, 54, 14);
-      ctx.fill();
-      ctx.fillStyle = "#fff";
-      ctx.font = "bold 18px sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText("Сбросить", cx + cw - 104, cy2 + 62);
-      hitRegions.push({ id: "reset_pose", x: cx + cw - 180, y: cy2 + 28, w: 152, h: 54 });
-
-    } else if (appState.tab === "games") {
-      // Пустой раздел Игры (по запросу пользователя)
-      ctx.fillStyle = "rgba(30, 41, 59, 0.45)";
-      roundRect(ctx, cx, cy, cw, ch, 24);
-      ctx.fill();
-
-      ctx.fillStyle = "#64748b";
-      ctx.font = "bold 24px sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText("Раздел «Игры» пока пуст", cx + cw / 2, cy + ch / 2 - 10);
-      ctx.font = "18px sans-serif";
-      ctx.fillText("Здесь появятся AR-игры на следующих этапах", cx + cw / 2, cy + ch / 2 + 26);
-    }
-
-    // Нижняя док-панель (Вкладки: Настройки | Приложения | Игры)
-    var dockW = 680, dockH = 82;
-    var dockX = (W - dockW) / 2;
-    var dockY = H - 92;
-
-    ctx.fillStyle = "rgba(15, 23, 42, 0.94)";
-    roundRect(ctx, dockX, dockY, dockW, dockH, 41);
-    ctx.fill();
-    ctx.strokeStyle = "rgba(255,255,255,0.22)";
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
-
-    var tabs = [
-      { id: "settings", label: "⚙️ Настройки" },
-      { id: "apps", label: "🌐 Приложения" },
-      { id: "games", label: "🎮 Игры" }
-    ];
-
-    var tabW = (dockW - 24) / 3;
-    for (var t = 0; t < tabs.length; t++) {
-      var tx = dockX + 12 + t * tabW;
-      var ty = dockY + 10;
-      var th = dockH - 20;
-      var isActive = (appState.tab === tabs[t].id);
-
-      if (isActive) {
-        ctx.fillStyle = "rgba(56, 189, 248, 0.32)";
-        roundRect(ctx, tx, ty, tabW, th, 31);
-        ctx.fill();
-        ctx.strokeStyle = "#38bdf8";
-        ctx.lineWidth = 2;
-        ctx.stroke();
-      }
-
-      ctx.fillStyle = isActive ? "#ffffff" : "#94a3b8";
-      ctx.font = isActive ? "bold 21px sans-serif" : "600 20px sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText(tabs[t].label, tx + tabW / 2, ty + 40);
-
-      hitRegions.push({ id: "tab_" + tabs[t].id, tab: tabs[t].id, x: tx, y: ty, w: tabW, h: th });
-    }
-
-    // Курсор указательного пальца поверх 3D-меню
-    if (appState.cursorVisible) {
-      var px = appState.cursorX * W;
-      var py = appState.cursorY * H;
-
+      // Иконка глобуса
+      var gGrad = ctx.createLinearGradient(bx + 60, by + 35, bx + 180, by + 155);
+      gGrad.addColorStop(0, '#00f2fe');
+      gGrad.addColorStop(1, '#2563eb');
+      ctx.fillStyle = gGrad;
       ctx.beginPath();
-      ctx.arc(px, py, appState.isPinching ? 16 : 22, 0, Math.PI * 2);
-      ctx.fillStyle = appState.isPinching ? "rgba(56, 189, 248, 0.55)" : "rgba(56, 189, 248, 0.22)";
+      ctx.arc(bx + bw / 2, by + 102, 56, 0, Math.PI * 2);
       ctx.fill();
-      ctx.lineWidth = 3.5;
-      ctx.strokeStyle = appState.isPinching ? "#ffffff" : "#38bdf8";
+
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(bx + bw / 2, by + 102, 26, 54, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(bx + bw / 2 - 54, by + 102);
+      ctx.lineTo(bx + bw / 2 + 54, by + 102);
       ctx.stroke();
 
-      ctx.beginPath();
-      ctx.arc(px, py, 5, 0, Math.PI * 2);
-      ctx.fillStyle = "#ffffff";
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 26px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Браузер', bx + bw / 2, by + 205);
+
+      addHitZone('app_browser', bx, by, bw, bh, function() {
+        browserCardOpen = true;
+      });
+    } else {
+      // Внутри 3D-приложения "Браузер"
+      var backHov = hoveringId === 'browser_back';
+      ctx.fillStyle = backHov ? '#0284c7' : 'rgba(51, 65, 85, 0.85)';
+      roundRect(ctx, 64, 150, 150, 52, 16);
       ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 22px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('← Назад', 139, 183);
+      addHitZone('browser_back', 64, 150, 150, 52, function() {
+        browserCardOpen = false;
+      });
+
+      // Адресная строка в 3D
+      var bm = browserBookmarks[selectedBookmark];
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+      roundRect(ctx, 230, 150, 510, 52, 16);
+      ctx.fill();
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = '21px monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(bm.url, 250, 183);
+
+      // Кнопка запуска живого веб-окна
+      var launchHov = hoveringId === 'browser_launch';
+      ctx.fillStyle = launchHov ? '#00f2fe' : '#0ea5e9';
+      roundRect(ctx, 756, 150, 204, 52, 16);
+      ctx.fill();
+      ctx.fillStyle = '#04101c';
+      ctx.font = 'bold 21px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Открыть сайт', 858, 183);
+      addHitZone('browser_launch', 756, 150, 204, 52, function() {
+        openLiveBrowser(bm.url);
+      });
+
+      // Список закладок внутри 3D-браузера
+      for (var j = 0; j < browserBookmarks.length; j++) {
+        var by2 = 225 + j * 115;
+        var bId = 'bm_' + j;
+        var isSel = selectedBookmark === j;
+        var isH = hoveringId === bId;
+        ctx.fillStyle = isSel ? 'rgba(14, 165, 233, 0.28)' : (isH ? 'rgba(51, 65, 85, 0.8)' : 'rgba(30, 41, 59, 0.7)');
+        roundRect(ctx, 64, by2, W - 128, 96, 22);
+        ctx.fill();
+        if (isSel) {
+          ctx.strokeStyle = '#00f2fe';
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = 'bold 25px sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(browserBookmarks[j].title, 92, by2 + 42);
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '20px sans-serif';
+        ctx.fillText(browserBookmarks[j].desc + ' — ' + browserBookmarks[j].url, 92, by2 + 74);
+
+        (function(idx) {
+          addHitZone(bId, 64, by2, W - 128, 96, function() {
+            selectedBookmark = idx;
+          });
+        })(j);
+      }
     }
-  }
-
-  /* ---------------------------------------------------------
-     3. ОБРАБОТКА ВЗАИМОДЕЙСТВИЙ (УКАЗАТЕЛЬНЫЙ + ЩИПОК)
-     --------------------------------------------------------- */
-  function triggerClickAt(nx, ny) {
-    var px = nx * uiCanvas.width;
-    var py = ny * uiCanvas.height;
-
-    for (var i = hitRegions.length - 1; i >= 0; i--) {
-      var r = hitRegions[i];
-      if (px >= r.x && px <= r.x 
+  } else if (activeTab === 'games') {
+    // Раздел "Игры" пока пуст по запросу
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.65)';
+    ctx.font = '28px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fill
