@@ -22,8 +22,8 @@
   #rotate{position:fixed;inset:0;z-index:20;display:none;align-items:center;justify-content:center;text-align:center;background:#05060a;padding:24px;font-size:18px}
   @media (orientation:portrait){ #rotate{display:flex} }
 </style>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js"></script>
+<script src="https://cloudflare.com"></script>
+<script src="https://jsdelivr.net"></script>
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -36,27 +36,16 @@
 <div id="panel">
   <h1>Домашнее VR-лобби</h1>
   <p>Телефон горизонтально, кнопкой громкости вниз. Смотри прямо на ТВ и жми кнопку. Влево — влево, вправо — вправо, вверх — вверх, вниз — вниз.</p>
-  <button id="start" onclick="window.startVR && window.startVR()">ЗАПУСТИТЬ И ЦЕНТРИРОВАТЬ</button>
+  <button id="start">ЗАПУСТИТЬ И ЦЕНТРИРОВАТЬ</button>
   <div class="row">
     <button id="rMinus">Поворот картинки -90</button>
     <button id="rPlus">Поворот картинки +90</button>
   </div>
-  <div id="status">Готово к запуску...</div>
-  <div id="debug">orient: ожидание датчиков...</div>
+  <div id="status">Нажмите кнопку.</div>
+  <div id="debug">orient: -</div>
 </div>
 
 <script>
-const statusEl = document.getElementById('status');
-const debugEl = document.getElementById('debug');
-
-window.onerror = function(msg, url, line) {
-  statusEl.textContent = 'Ошибка JS: ' + msg + ' (стр. ' + line + ')';
-};
-
-if (typeof THREE === 'undefined') {
-  statusEl.textContent = 'Ошибка: Three.js не загрузился (проверь интернет/CDN)';
-}
-
 const canvas=document.getElementById('c');
 const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
@@ -112,110 +101,79 @@ gaze.position.set(0,0,-1); gaze.frustumCulled=false; camera.add(gaze);
 const handCursor=new THREE.Mesh(new THREE.SphereGeometry(0.055,20,20),new THREE.MeshBasicMaterial({color:0x8dffb0,depthTest:false}));
 handCursor.visible=false; handCursor.frustumCulled=false; camera.add(handCursor);
 
-/* ===== ГИРОСКОП И ОРИЕНТАЦИЯ (Three.js DeviceOrientationControls стандарт) ===== */
 const zee=new THREE.Vector3(0,0,1);
 const euler=new THREE.Euler();
 const q0=new THREE.Quaternion();
 const q1=new THREE.Quaternion(-Math.sqrt(0.5),0,0,Math.sqrt(0.5));
 let quat=new THREE.Quaternion();
-let calibInv=new THREE.Quaternion();
+let calibInv=null;
 let rollFix=0;
-let vrStarted=false;
 
 function setOrientation(alpha,beta,gamma,orientDeg){
-  euler.set(
-    THREE.MathUtils.degToRad(beta),
-    THREE.MathUtils.degToRad(alpha),
-    THREE.MathUtils.degToRad(-gamma),
-    'YXZ'
-  );
+  euler.set(THREE.MathUtils.degToRad(beta), THREE.MathUtils.degToRad(alpha), THREE.MathUtils.degToRad(-gamma), 'YXZ');
   quat.setFromEuler(euler);
   quat.multiply(q1);
   quat.multiply(q0.setFromAxisAngle(zee, THREE.MathUtils.degToRad(-orientDeg + rollFix)));
 }
-
 function getOrient(){
   if(screen.orientation && typeof screen.orientation.angle==='number') return screen.orientation.angle;
   return window.orientation||0;
 }
-
-function handleDeviceOrientation(e){
+window.addEventListener('deviceorientation',e=>{
   if(e.alpha===null) return;
   const o=getOrient();
-  debugEl.textContent='orient: '+o+' | a:'+Math.round(e.alpha)+' b:'+Math.round(e.beta)+' g:'+Math.round(e.gamma);
+  document.getElementById('debug').textContent='orient: '+o+'  alpha: '+Math.round(e.alpha)+' beta: '+Math.round(e.beta)+' gamma: '+Math.round(e.gamma)+' rollFix: '+rollFix;
   setOrientation(e.alpha,e.beta,e.gamma,o);
-  if(vrStarted){
+  if(calibInv){
     player.quaternion.copy(calibInv).multiply(quat);
   }
-}
+});
+document.getElementById('rMinus').onclick=()=>{rollFix-=90; calibInv=null;};
+document.getElementById('rPlus').onclick=()=>{rollFix+=90; calibInv=null;};
 
-window.addEventListener('deviceorientation', handleDeviceOrientation);
-
-function centerView(){
-  const yawEuler = new THREE.Euler().setFromQuaternion(quat, 'YXZ');
-  calibInv.setFromEuler(new THREE.Euler(0, -yawEuler.y, 0, 'YXZ'));
-}
-
-document.getElementById('rMinus').onclick=()=>{rollFix-=90; centerView();};
-document.getElementById('rPlus').onclick=()=>{rollFix+=90; centerView();};
-
-/* ===== РУКИ ===== */
 let handLocal=null, pinch=false, lastSend=0;
 const video=document.getElementById('video');
-let hands=null;
-
-if(typeof Hands !== 'undefined'){
-  hands=new Hands({locateFile:f=>`https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${f}`});
-  hands.setOptions({maxNumHands:1,modelComplexity:1,minDetectionConfidence:.5,minTrackingConfidence:.5});
-  hands.onResults(r=>{
-    document.getElementById('handsState').textContent=r.multiHandLandmarks?.length?'Руки: видны':'Руки: не видны';
-    if(!r.multiHandLandmarks?.length){handLocal=null;handCursor.visible=false;return;}
-    const p=r.multiHandLandmarks[0];
-    const target=new THREE.Vector3((p[8].x-.5)*1.6, -(p[8].y-.5)*1.1, -1.2);
-    if(!handLocal) handLocal=target;
-    else handLocal.lerp(target,0.35);
-    pinch=Math.hypot(p[4].x-p[8].x,p[4].y-p[8].y)<.05;
-    handCursor.position.copy(handLocal);
-    handCursor.material.color.set(pinch?0xff5252:0x8dffb0);
-    handCursor.visible=true;
-  });
-}
-
+const hands=new Hands({locateFile:f=>`https://jsdelivr.net{f}`});
+hands.setOptions({maxNumHands:1,modelComplexity:1,minDetectionConfidence:.5,minTrackingConfidence:.5});
+hands.onResults(r=>{
+  document.getElementById('handsState').textContent=r.multiHandLandmarks?.length?'Руки: видны':'Руки: не видны';
+  if(!r.multiHandLandmarks?.length){handLocal=null;handCursor.visible=false;return;}
+  const p=r.multiHandLandmarks[0];
+  const target=new THREE.Vector3((p[8].x-.5)*1.6, -(p[8].y-.5)*1.1, -1.2);
+  if(!handLocal) handLocal=target;
+  else handLocal.lerp(target,0.35);
+  pinch=Math.hypot(p[4].x-p[8].x,p[4].y-p[8].y)<.05;
+  handCursor.position.copy(handLocal);
+  handCursor.material.color.set(pinch?0xff5252:0x8dffb0);
+  handCursor.visible=true;
+});
 async function startRearCamera(){
-  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
   let stream;
   try{ stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{exact:'environment'},width:{ideal:640},height:{ideal:480}},audio:false}); }
   catch(e){ stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false}); }
   video.srcObject=stream; await video.play();
   const loop=async()=>{
     const now=performance.now();
-    if(hands && video.readyState>=2 && now-lastSend>40){ lastSend=now; await hands.send({image:video}); }
+    if(video.readyState>=2 && now-lastSend>33){ lastSend=now; await hands.send({image:video}); }
     requestAnimationFrame(loop);
   };
   loop();
 }
-
-window.startVR = async function(){
-  statusEl.textContent='Запуск...';
+document.getElementById('start').addEventListener('click',async()=>{
+  const s=document.getElementById('status');
   try{
-    if(typeof DeviceOrientationEvent!=='undefined' && typeof DeviceOrientationEvent.requestPermission==='function'){
-      const res = await DeviceOrientationEvent.requestPermission();
-      if(res!=='granted') throw new Error('Доступ к гироскопу запрещен');
-    }
-    try{ await document.documentElement.requestFullscreen(); }catch(e){}
     try{ await screen.orientation.lock('landscape'); }catch(e){}
-    
-    vrStarted = true;
-    centerView();
+    try{ await document.documentElement.requestFullscreen(); }catch(e){}
+    if(typeof DeviceOrientationEvent!=='undefined' && DeviceOrientationEvent.requestPermission){
+      if(await DeviceOrientationEvent.requestPermission()!=='granted') throw new Error('Датчики запрещены');
+    }
+    s.textContent='Включаю заднюю камеру… Смотри на ТВ.';
+    await startRearCamera();
+    const yawEuler=new THREE.Euler().setFromQuaternion(quat,'YXZ');
+    calibInv=new THREE.Quaternion().setFromEuler(new THREE.Euler(0,-yawEuler.y,0,'YXZ'));
     document.getElementById('panel').style.display='none';
-    
-    startRearCamera().catch(err => {
-      document.getElementById('handsState').textContent='Камера недоступна';
-    });
-  }catch(err){
-    statusEl.textContent='Ошибка: '+err.message;
-  }
-};
+  }catch(err){ s.textContent='Ошибка: '+err.message; }
+});
 
 let score=0, gazeTarget=null, gazeTime=0;
 const raycaster=new THREE.Raycaster();
@@ -242,17 +200,15 @@ function animate(){
   raycaster.setFromCamera({x:0,y:0},camera);
   const hit=raycaster.intersectObjects(crystals.filter(c=>!c.userData.taken))[0];
   if(hit){
-    if(gazeTarget!==hit.object){gazeTarget=hit.object;gazeTime=0;}
-    gazeTime+=dt; gaze.scale.setScalar(1+Math.min(gazeTime,1.5)*.35);
-    if(gazeTime>1.5) collect(gazeTarget);
-  }else{gazeTarget=null;gazeTime=0;gaze.scale.setScalar(1);}
-  if(handLocal && pinch){
-    const world=camera.localToWorld(handLocal.clone());
-    crystals.forEach(c=>{ if(!c.userData.taken && c.position.distanceTo(world)<.48) collect(c); });
-  }
-  renderEye(0); renderEye(innerWidth/2);
+Используйте код с осторожностью.
+if(gazeTarget!==hit.object){gazeTarget=hit.object;gazeTime=0;}
+gazeTime+=dt; gaze.scale.setScalar(1+Math.min(gazeTime,1.5)*.35);
+if(gazeTime>1.5) collect(gazeTarget);
+}else{gazeTarget=null;gazeTime=0;gaze.scale.setScalar(1);}
+if(handLocal && pinch){
+const world=camera.localToWorld(handLocal.clone());
+crystals.forEach(c=>{ if(!c.userData.taken && c.position.distanceTo(world)<.48) collect(c); });
+}
+renderEye(0); renderEye(innerWidth/2);
 }
 animate();
-</script>
-</body>
-</html>
