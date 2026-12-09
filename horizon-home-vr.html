@@ -1,7 +1,8 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" translate="no">
 <head>
 <meta charset="UTF-8">
+<meta name="google" content="notranslate">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Horizon Lobby — VR</title>
 <style>
@@ -16,7 +17,7 @@
   button{width:100%;margin-top:12px;border:0;border-radius:14px;padding:13px;font-size:16px;font-weight:800;color:#08101f;background:linear-gradient(90deg,#68e8ff,#8f7bff,#ff7ad9);cursor:pointer}
   .row{display:flex;gap:8px}
   .row button{margin-top:8px;font-size:13px;padding:10px;background:#26315e;color:#fff}
-  #video{position:fixed;right:10px;bottom:10px;width:150px;border-radius:14px;opacity:.75;z-index:5}
+  #video{position:fixed;right:10px;bottom:10px;width:140px;border-radius:14px;opacity:.65;z-index:5;pointer-events:none}
   #status{margin-top:9px;font-size:12px;color:#a9f3ff;min-height:16px}
   #debug{margin-top:6px;font-size:11px;color:#9fb0d8}
   #rotate{position:fixed;inset:0;z-index:20;display:none;align-items:center;justify-content:center;text-align:center;background:#05060a;padding:24px;font-size:18px}
@@ -36,7 +37,7 @@
 <div id="panel">
   <h1>Домашнее VR-лобби</h1>
   <p>Телефон горизонтально, прижмите крышку вниз. Посмотрите прямо на ТВ и кнопку ЖМИ. Влево — влево, вправо — вправо, вверх — вверх, вниз — вниз.</p>
-  <button id="start">ЗАПУСТИТЬ И ЦЕНТРИРОВАТЬ</button>
+  <button id="start" onclick="if(window.launchVR) window.launchVR()">ЗАПУСТИТЬ И ЦЕНТРИРОВАТЬ</button>
   <div class="row">
     <button id="rMinus">Поворот картинки -90</button>
     <button id="rPlus">Поворот картинки +90</button>
@@ -98,13 +99,14 @@ for(let i=0;i<8;i++){
 const gaze = new THREE.Mesh(new THREE.RingGeometry(0.025, 0.04, 32), new THREE.MeshBasicMaterial({color: 0xffffff, transparent: true, opacity: .9, side: THREE.DoubleSide, depthTest: false}));
 gaze.position.set(0,0,-1); gaze.frustumCulled=false; camera.add(gaze);
 
-/* ===== 3D-РУКИ (21 СУСТАВ + КОСТИ ДЛЯ 2 РУКОВ) ===== */
+/* ===== 3D-СКЕЛЕТ ОБЕИХ РУК (21 СУСТАВ + КОСТИ + ГЛУБИНА) ===== */
 const HAND_CONNECTIONS = [
-  [0,1],[1,2],[2,3],[3,4],
-  [0,5],[5,6],[6,7],[7,8],
-  [5,9],[9,10],[10,11],[11,12],
-  [9,13],[13,14],[14,15],[15,16],
-  [13,17],[0,17],[17,18],[18,19],[19,20]
+  [0,1],[1,2],[2,3],[3,4], // Большой
+  [0,5],[5,6],[6,7],[7,8], // Указательный
+  [5,9],[9,10],[10,11],[11,12], // Средний
+  [9,13],[13,14],[14,15],[15,16],// Безымянный
+  [13,17],[17,18],[18,19],[19,20],// Мизинец
+  [0,17] // Основание ладони
 ];
 
 function createHandVisual() {
@@ -112,44 +114,44 @@ function createHandVisual() {
   group.visible = false;
   camera.add(group);
 
-  const jointMat = new THREE.MeshBasicMaterial({color: 0x68e8ff, depthTest: false});
-  const tipMat = new THREE.MeshBasicMaterial({color: 0xffffff, depthTest: false});
-  const boneMat = new THREE.MeshBasicMaterial({color: 0x3b82f6, depthTest: false});
+  const jointMatNormal = new THREE.MeshBasicMaterial({color: 0x68e8ff, depthTest: false});
+  const jointMatTip = new THREE.MeshBasicMaterial({color: 0x8dffb0, depthTest: false});
+  const jointMatPinch = new THREE.MeshBasicMaterial({color: 0xff5252, depthTest: false});
+  const boneMatNormal = new THREE.LineBasicMaterial({color: 0xffffff, transparent: true, opacity: 0.75, depthTest: false});
+  const boneMatPinch = new THREE.LineBasicMaterial({color: 0xff7ad9, transparent: true, opacity: 0.95, depthTest: false});
 
   const joints = [];
+  const smoothed = [];
   for (let i = 0; i < 21; i++) {
     const isTip = (i === 4 || i === 8 || i === 12 || i === 16 || i === 20);
-    const radius = isTip ? 0.016 : (i === 0 ? 0.022 : 0.012);
-    const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 12, 12), isTip ? tipMat : jointMat);
+    const radius = isTip ? 0.022 : (i === 0 ? 0.026 : 0.015);
+    const mesh = new THREE.Mesh(
+      new THREE.SphereGeometry(radius, 12, 12),
+      isTip ? jointMatTip : jointMatNormal
+    );
     mesh.frustumCulled = false;
     group.add(mesh);
     joints.push(mesh);
+    smoothed.push(new THREE.Vector3());
   }
 
-  const bones = [];
-  const cylGeo = new THREE.CylinderGeometry(0.006, 0.006, 1, 8);
-  cylGeo.translate(0, 0.5, 0);
-  cylGeo.rotateX(Math.PI / 2);
-
-  for (let i = 0; i < HAND_CONNECTIONS.length; i++) {
-    const mesh = new THREE.Mesh(cylGeo, boneMat);
-    mesh.frustumCulled = false;
-    group.add(mesh);
-    bones.push(mesh);
-  }
+  const linePositions = new Float32Array(HAND_CONNECTIONS.length * 2 * 3);
+  const lineGeo = new THREE.BufferGeometry();
+  lineGeo.setAttribute('position', new THREE.BufferAttribute(linePositions, 3));
+  const lines = new THREE.LineSegments(lineGeo, boneMatNormal);
+  lines.frustumCulled = false;
+  group.add(lines);
 
   return {
-    группа, суставы, кости, jointMat, boneMat,
-    сглаженный: Array.from({length: 21}, () => null),
-    pinch: false,
-    pinchPos: new THREE.Vector3(),
-    lostFrames: 0
+    группа, суставы, сглаженные, линии, lineGeo,
+    jointMatNormal, jointMatTip, jointMatPinch, boneMatNormal, boneMatPinch,
+    initialized: false, lastSeen: 0, pinch: false, pinchPos: new THREE.Vector3()
   };
 }
 
 const handRigs = [createHandVisual(), createHandVisual()];
 
-/* ===== ГИРОСКОП И ОРИЕНТАЦИЯ ===== */
+/* ===== ГИРОСКОП (ОСЬ Z + ЦЕНТРИРОВАНИЕ) ===== */
 const zee = new THREE.Vector3(0,0,1);
 const euler = new THREE.Euler();
 const q0 = new THREE.Quaternion();
@@ -180,7 +182,7 @@ window.addEventListener('deviceorientation',e=>{
 document.getElementById('rMinus').onclick=()=>{rollFix-=90; calibInv=null;};
 document.getElementById('rPlus').onclick=()=>{rollFix+=90; calibInv=null;};
 
-/* ===== ТРЕКИНГ РУК (УЛУЧШЕННЫЙ, С ГЛУБИНОЙ И СКЕЛЕТОМ) ===== */
+/* ===== ТРЕКИНГ РУКИ (MEDIAPIPE РУКИ) ===== */
 let lastSend=0;
 const video=document.getElementById('video');
 const hands = new Hands({locateFile:f =>`https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${f}`});
@@ -192,64 +194,68 @@ hands.setOptions({
 });
 
 hands.onResults(r=>{
-  const list = r.multiHandLandmarks || [];
-  document.getElementById('handsState').textContent = list.length? `Руки: ${list.length} в кадре` : 'Руки: не получилось';
+  const count = r.multiHandLandmarks ? r.multiHandLandmarks.length : 0;
+  document.getElementById('handsState').textContent = count? ('Руки:' + count): 'Руки: не рассчитано';
+  const now = performance.now();
 
   for (let h = 0; h < 2; h++) {
     const rig = handRigs[h];
-    const lm = list[h];
+    const lm = r.multiHandLandmarks && r.multiHandLandmarks[h];
 
     если (!lm) {
-      rig.lostFrames++;
-      if (rig.lostFrames > 6) {
+      if (now - rig.lastSeen > 180) {
         rig.group.visible = false;
+        rig.initialized = false;
         rig.pinch = false;
-        for (let i = 0; i < 21; i++) rig.smoothed[i] = null;
       }
       продолжить;
     }
 
-    rig.lostFrames = 0;
+    rig.lastSeen = now;
     rig.group.visible = true;
 
-    // Оценка глубины (Z) по внешнему размеру руки в кадре
+    // Оценка отклонения (Z) по внешнему размеру ладони (от запястия 0 до основания среднего переключателя 9)
     const palmSize = Math.hypot(lm[0].x - lm[9].x, lm[0].y - lm[9].y);
-    const depthZ = THREE.MathUtils.clamp(-0.55 / Math.max(palmSize, 0.08) * 0.35, -2.6, -0.45);
-    const spreadX = Math.abs(depthZ) * 1.45;
-    const spreadY = Math.abs(depthZ) * 0.95;
+    const depthZ = THREE.MathUtils.clamp(-0.45 - (0.28 / Math.max(palmSize, 0.06)) * 0.45, -2.2, -0.45);
+    const spreadScale = Math.abs(depthZ);
 
     for (let i = 0; i < 21; i++) {
       const target = new THREE.Vector3(
-        (lm[i].x - 0.5) * spreadX,
-        -(lm[i].y - 0.5) * spreadY,
-        depthZ + (lm[i].z * 0.7)
+        (lm[i].x - 0.5) * 1.55 * spreadScale,
+        -(lm[i].y - 0.5) * 1.05 * spreadScale,
+        depthZ + (lm[i].z * 1.2)
       );
-      если (!rig.smoothed[i]) {
-        rig.smoothed[i] = target;
+      если (!rig.initialized) {
+        rig.smoothed[i].copy(target);
       } else {
-        rig.smoothed[i].lerp(target, 0.45);
+        rig.smoothed[i].lerp(target, 0.42);
       }
       rig.joints[i].position.copy(rig.smoothed[i]);
     }
+    rig.initialized = true;
 
-    // Обновление костей между суставами
-    for (let b = 0; b < HAND_CONNECTIONS.length; b++) {
-      const [aIdx, bIdx] = HAND_CONNECTIONS[b];
-      const pA = rig.smoothed[aIdx];
-      const pB = rig.smoothed[bIdx];
-      const bone = rig.bones[b];
-      bone.position.copy(pA);
-      bone.lookAt(pB);
-      bone.scale.set(1, 1, pA.distanceTo(pB));
+    // Обновление костей (линий между суставами)
+    const posArr = rig.lineGeo.attributes.position.array;
+    for (let c = 0; c < HAND_CONNECTIONS.length; c++) {
+      const a = rig.smoothed[HAND_CONNECTIONS[c][0]];
+      const b = rig.smoothed[HAND_CONNECTIONS[c][1]];
+      const idx = c * 6;
+      posArr[idx] = ax; posArr[idx + 1] = ay; posArr[idx + 2] = az;
+      posArr[idx + 3] = bx; posArr[idx + 4] = by; posArr[idx + 5] = bz;
     }
+    rig.lineGeo.attributes.position.needsUpdate = true;
 
-    // Относительный щипок (кончик большого пальца 4 и кончик указательного 8)
-    const pinchDist = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y);
-    rig.pinch = pinchDist < palmSize * 0.36;
-    rig.pinchPos.copy(rig.smoothed[8]);
+    // Проверка щипка (кончик большого пальца 4 и кончик указательного 8) относительно размера ладони
+    const pinchDist2D = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y);
+    rig.pinch = pinchDist2D < (palmSize * 0.34);
+    rig.pinchPos.copy(rig.smoothed[4]).add(rig.smoothed[8]).multiplyScalar(0.5);
 
-    rig.jointMat.color.set(rig.pinch ? 0xff5252 : 0x68e8ff);
-    rig.boneMat.color.set(rig.pinch ? 0xff8a80 : 0x3b82f6);
+    // Подсветка при щипке
+    rig.lines.material = rig.pinch ? rig.boneMatPinch : rig.boneMatNormal;
+    for (let i = 0; i < 21; i++) {
+      const isTip = (i === 4 || i === 8 || i === 12 || i === 16 || i === 20);
+      rig.joints[i].material = rig.pinch ? rig.jointMatPinch : (isTip ? rig.jointMatTip : rig.jointMatNormal);
+    }
   }
 });
 
@@ -260,13 +266,13 @@ hands.onResults(r=>{
   video.srcObject=stream; await video.play();
   const loop=async()=>{
     const now = performance.now();
-    if(video.readyState>=2 && now-lastSend>28){ lastSend=now; await hands.send({image:video}); }
+    if(video.readyState>=2 && now-lastSend>33){ lastSend=now; await hands.send({image:video}); }
     requestAnimationFrame(loop);
   };
   loop();
 }
 
-document.getElementById('start').addEventListener('click',async()=>{
+window.launchVR = async function(){
   const s=document.getElementById('status');
   try{
     try{ await screen.orientation.lock('landscape'); }catch(e){}
@@ -274,13 +280,14 @@ document.getElementById('start').addEventListener('click',async()=>{
     if(typeof DeviceOrientationEvent!=='undefined' && DeviceOrientationEvent.requestPermission){
       if(await DeviceOrientationEvent.requestPermission()!=='granted') throw new Error('Датчики запрещены');
     }
-    s.textContent='Включаю заднюю камеру… Смотрим на ТВ.';
-    try { await startRearCamera(); } catch (e) { console.warn(e); }
+    s.textContent='Включаю камеру… Смотрим на ТВ.';
+    try { await startRearCamera(); } catch (camErr) { console.warn(camErr); }
     const yawEuler = new THREE.Euler().setFromQuaternion(quat, 'YXZ');
     calibInv=new THREE.Quaternion().setFromEuler(new THREE.Euler(0,-yawEuler.y,0,'YXZ'));
     document.getElementById('panel').style.display='none';
   }catch(err){ s.textContent='Ошибка: '+err.message; }
-});
+};
+document.getElementById('start').addEventListener('click', window.launchVR);
 
 пусть счет = 0, GazeTarget = NULL, GazeTime = 0;
 const raycaster = new THREE.Raycaster();
@@ -312,13 +319,15 @@ function animate(){
     if(gazeTime>1.5) collect(gazeTarget);
   }else{gazeTarget=null;gazeTime=0;gaze.scale.setScalar(1);}
 
-  // Сбор кристаллов любых из двух рук (щипком или касанием кончика переключателя)
+  // Захват кристаллов любой рукой (щипком или касанием кончика указательного пальца)
   for (let h = 0; h < 2; h++) {
     const rig = handRigs[h];
-    if (rig.group.visible && rig.pinch) {
-      const world = camera.localToWorld(rig.pinchPos.clone());
-      crystals.forEach(c => {
-        if (!c.userData.taken && c.position.distanceTo(world) < 0.55) collect(c);
+    if (rig.group.visible && rig.initialized) {
+      const touchWorld = camera.localToWorld(rig.pinch ? rig.pinchPos.clone() : rig.smoothed[8].clone());
+      crystals.forEach(c=>{
+        if(!c.userData.taken && c.position.distanceTo(touchWorld) < (rig.pinch ? 0.45 : 0.28)) {
+          collect(c);
+        }
       });
     }
   }
