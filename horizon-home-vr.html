@@ -49,14 +49,16 @@
   document.getElementById('status').textContent = 'Ошибка в строке ' + line + ': ' + msg;
 };
  
-const HANDS_BASE = ['https:/', 'cdn.jsdelivr.net', 'npm/@mediapipe/hands@0.4.1675469240'].join('/');
- const THREE_URL = HANDS_BASE.replace('@mediapipe/hands@0.4.1675469240', 'three@0.128.0/build/three.min.js');
+ const BASE_UNPKG = ['https:/', 'unpkg.com'].join('/');
+const HANDS_BASE = [BASE_UNPKG, '@mediapipe/hands@0.4.1675469240'].join('/');
+
 const s1 = document.createElement('script');
-s1.src = THREE_URL;
+s1.src = [BASE_UNPKG, 'three@0.128.0/build/three.min.js'].join('/');
+s1.onerror = () => { document.getElementById('status').textContent = 'Сеть блокирует unpkg.com'; };
 s1.onload = () => {
+  startApp();
   const s2 = document.createElement('script');
   s2.src = HANDS_BASE + '/hands.js';
-  s2.onload = startApp;
   document.head.appendChild(s2);
 };
 document.head.appendChild(s1);
