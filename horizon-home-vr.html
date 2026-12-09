@@ -49,19 +49,19 @@
   document.getElementById('status').textContent = 'Ошибка в строке ' + line + ': ' + msg;
 };
  
- const BASE_UNPKG = ['https:/', 'unpkg.com'].join('/');
-const HANDS_BASE = [BASE_UNPKG, '@mediapipe/hands@0.4.1675469240'].join('/');
+  const CDN = ['https:/', 'cdnjs.' + 'cloudflare.com', 'ajax/libs/three.js/r128/three.min.js'].join('/');
+const HANDS_BASE = ['https:/', 'cdn.jsdelivr.net', 'npm/@mediapipe/hands@0.4.1675469240'].join('/');
 
 const s1 = document.createElement('script');
-s1.src = [BASE_UNPKG, 'three@0.128.0/build/three.min.js'].join('/');
-s1.onerror = () => { document.getElementById('status').textContent = 'Сеть блокирует unpkg.com'; };
+s1.src = CDN;
 s1.onload = () => {
-  startApp();
+  startApp(); // Запускаем VR сразу, не дожидаясь загрузки рук!
   const s2 = document.createElement('script');
   s2.src = HANDS_BASE + '/hands.js';
   document.head.appendChild(s2);
 };
 document.head.appendChild(s1);
+ 
  
 
 function startApp() {
