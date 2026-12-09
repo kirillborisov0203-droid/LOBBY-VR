@@ -46,21 +46,7 @@
 
 <script>
 const HANDS_BASE = ['https:/', 'cdn.jsdelivr.net', 'npm/@mediapipe/hands@0.4.1675469240'].join('/');
-const THREE_URL = HANDS_BASE.replace('@mediapipe/hands@0.4.1675469240', 'three@0.128.0/build/three.min.js');
-
-function loadLib(src) {
-  return new Promise((res, rej) => {
-    const s = document.createElement('script');
-    s.src = src;
-    s.onload = res;
-    s.onerror = () => rej(new Error('Ошибка сети: ' + src));
-    document.head.appendChild(s);
-  });
-}
-
-Promise.all([loadLib(THREE_URL), loadLib(HANDS_BASE + '/hands.js')])
-  .then(startApp)
-  .catch(e => { document.getElementById('status').textContent = e.message; });
+window.onload = startApp;
 
 function startApp() {
   document.getElementById('status').textContent = 'Нажмите кнопку.';
