@@ -1,381 +1,494 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ru">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Horizon Home VR — WebXR Hand Tracking</title>
+  <title>Horizon Home VR — Camera Hand Tracking</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       overflow: hidden;
-      background: #0b1020;
-      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-      color: #eef4ff;
+      background: #0b0e17;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: #fff;
+    }
+    #canvas-container {
+      width: 100vw;
+      height: 100vh;
+      display: block;
     }
     #hud {
       position: fixed;
       top: 16px;
       left: 16px;
-      z-index: 10;
-      background: rgba(12, 18, 36, 0.78);
-      backdrop-filter: blur(8px);
-      border: 1px solid rgba(130, 170, 255, 0.25);
-      border-radius: 12px;
-      padding: 12px 16px;
+      z-index: 20;
+      background: rgba(12, 16, 28, 0.78);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 14px;
+      padding: 14px 18px;
       max-width: 340px;
-      font-size: 13px;
-      line-height: 1.45;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
     }
     #hud h1 {
-      font-size: 15px;
+      font-size: 16px;
+      font-weight: 600;
       margin-bottom: 6px;
-      color: #8ab4ff;
+      color: #7dd3fc;
     }
     #status {
-      margin-top: 6px;
-      color: #9be7c4;
+      font-size: 13px;
+      color: #cbd5e1;
+      line-height: 1.4;
+      margin-bottom: 10px;
+    }
+    #start-cam-btn {
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 9px 14px;
+      font-size: 13px;
       font-weight: 600;
+      cursor: pointer;
+      width: 100%;
+      transition: opacity 0.2s;
+    }
+    #start-cam-btn:hover { opacity: 0.9; }
+    #start-cam-btn:disabled {
+      background: #334155;
+      cursor: default;
+    }
+    #cam-preview-wrap {
+      position: fixed;
+      bottom: 16px;
+      right: 16px;
+      z-index: 20;
+      width: 240px;
+      height: 180px;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 2px solid rgba(56, 189, 248, 0.5);
+      background: #000;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+    }
+    #webcam {
+      display: none;
+    }
+    #overlay-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      transform: scaleX(-1);
+    }
+    .hint {
+      margin-top: 8px;
+      font-size: 11px;
+      color: #94a3b8;
     }
   </style>
-  <script type="importmap">
-    {
-      "imports": {
-        "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
-        "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
-      }
-    }
-  </script>
+
+  <!-- Three.js -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+
+  <!-- MediaPipe Hands (трекинг рук через обычную веб-камеру) -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
 </head>
 <body>
+
   <div id="hud">
-    <h1>Horizon Home VR Lobby</h1>
-    <div>• <b>Pinch (Thumb + Index)</b> on floating orbs to grab &amp; move them.</div>
-    <div>• <b>Poke / Touch</b> buttons with your index fingertip to switch lighting.</div>
-    <div id="status">Status: Ready — Enter VR</div>
+    <h1>Horizon Lobby — Трекинг через камеру</h1>
+    <div id="status">Нажмите кнопку ниже и разрешите доступ к веб-камере.</div>
+    <button id="start-cam-btn">Включить камеру и трекинг рук</button>
+    <div class="hint">
+      • Двигайте ладонью перед камерой для перемещения 3D-руки.<br>
+      • Соедините большой и указательный пальцы (щипок), чтобы схватить и двигать объекты в сцене.
+    </div>
   </div>
 
-  <script type="module">
-    import * as THREE from 'three';
-    import { VRButton } from 'three/addons/webxr/VRButton.js';
-    import { XRHandModelFactory } from 'three/addons/webxr/XRHandModelFactory.js';
-    import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
+  <div id="cam-preview-wrap">
+    <video id="webcam" playsinline></video>
+    <canvas id="overlay-canvas" width="640" height="480"></canvas>
+  </div>
 
-    // --- Scene & Renderer ---
+  <div id="canvas-container"></div>
+
+  <script>
+    // =========================================================================
+    // 1. НАСТРОЙКА 3D-СЦЕНЫ (THREE.JS)
+    // =========================================================================
+    const container = document.getElementById('canvas-container');
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0c1326);
-    scene.fog = new THREE.FogExp2(0x0c1326, 0.035);
+    scene.background = new THREE.Color(0x0b1020);
+    scene.fog = new THREE.FogExp2(0x0b1020, 0.045);
 
-    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.05, 100);
-    camera.position.set(0, 1.6, 0);
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(0, 1.6, 3.2);
+    camera.lookAt(0, 1.2, 0);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.shadowMap.enabled = true;
-    renderer.xr.enabled = true;
-    renderer.xr.setReferenceSpaceType('local-floor');
-    document.body.appendChild(renderer.domElement);
+    container.appendChild(renderer.domElement);
 
-    // Explicitly request 'hand-tracking' feature for WebXR
-    const vrButton = VRButton.createButton(renderer, {
-      requiredFeatures: ['local-floor'],
-      optionalFeatures: ['hand-tracking', 'bounded-floor']
-    });
-    document.body.appendChild(vrButton);
-
-    const statusEl = document.getElementById('status');
-
-    // --- Lighting ---
-    const hemiLight = new THREE.HemisphereLight(0x9ec5ff, 0x1b243b, 0.9);
+    // Освещение лобби
+    const hemiLight = new THREE.HemisphereLight(0xa5f3fc, 0x1e293b, 1.1);
     scene.add(hemiLight);
 
-    const dirLight = new THREE.DirectionalLight(0xffffff, 1.4);
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.6);
     dirLight.position.set(3, 6, 4);
     dirLight.castShadow = true;
     scene.add(dirLight);
 
-    // --- Lobby Environment ---
+    // Пол и сетка Horizon Lobby
     const floor = new THREE.Mesh(
-      new THREE.CircleGeometry(8, 64),
-      new THREE.MeshStandardMaterial({ color: 0x182238, roughness: 0.65, metalness: 0.15 })
+      new THREE.CircleGeometry(10, 64),
+      new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.7, metalness: 0.2 })
     );
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     scene.add(floor);
 
-    const grid = new THREE.GridHelper(14, 28, 0x3b66b5, 0x1f3159);
-    grid.position.y = 0.002;
+    const grid = new THREE.GridHelper(16, 32, 0x38bdf8, 0x1e293b);
+    grid.position.y = 0.005;
     scene.add(grid);
 
-    // Pedestal Table in front of user
+    // Стол перед пользователем
     const table = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.65, 0.55, 0.85, 32),
-      new THREE.MeshStandardMaterial({ color: 0x243456, roughness: 0.4, metalness: 0.3 })
+      new THREE.BoxGeometry(2.6, 0.08, 1.1),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.3 })
     );
-    table.position.set(0, 0.425, -0.85);
+    table.position.set(0, 0.85, 0.8);
     table.receiveShadow = true;
     table.castShadow = true;
     scene.add(table);
 
-    // --- Grabbable Objects ---
-    const grabbables = [];
-    const orbConfigs = [
-      { color: 0xff5f7e, pos: [-0.28, 1.02, -0.82] },
-      { color: 0x4be3ac, pos: [0.0,   1.02, -0.88] },
-      { color: 0x62a8ff, pos: [0.28,  1.02, -0.82] }
-    ];
+    // =========================================================================
+    // 2. ИНТЕРАКТИВНЫЕ ОБЪЕКТЫ В ЛОББИ (МОЖНО ХВАТАТЬ И ДВИГАТЬ)
+    // =========================================================================
+    const grabbableObjects = [];
 
-    orbConfigs.forEach((cfg) => {
-      const mesh = new THREE.Mesh(
-        new THREE.IcosahedronGeometry(0.085, 2),
-        new THREE.MeshStandardMaterial({
-          color: cfg.color,
-          emissive: cfg.color,
-          emissiveIntensity: 0.25,
-          roughness: 0.25,
-          metalness: 0.2
-        })
-      );
-      mesh.position.set(...cfg.pos);
-      mesh.castShadow = true;
-      mesh.userData.velocity = new THREE.Vector3();
-      mesh.userData.grabbedBy = null;
-      scene.add(mesh);
-      grabbables.push(mesh);
-    });
-
-    // --- Interactive Poke Button ---
-    const buttonBase = new THREE.Mesh(
-      new THREE.BoxGeometry(0.22, 0.04, 0.14),
-      new THREE.MeshStandardMaterial({ color: 0x11192c })
-    );
-    buttonBase.position.set(0, 0.87, -0.62);
-    scene.add(buttonBase);
-
-    const pokeButton = new THREE.Mesh(
-      new THREE.BoxGeometry(0.18, 0.04, 0.10),
-      new THREE.MeshStandardMaterial({ color: 0xffb84d, emissive: 0xff8c00, emissiveIntensity: 0.35 })
-    );
-    pokeButton.position.set(0, 0.90, -0.62);
-    scene.add(pokeButton);
-
-    const themes = [
-      { bg: 0x0c1326, hemi: 0x9ec5ff, label: 'Night Sky' },
-      { bg: 0x1a1026, hemi: 0xff9ec7, label: 'Sunset Lounge' },
-      { bg: 0x0d2124, hemi: 0x7ef2d9, label: 'Aurora Oasis' }
-    ];
-    let themeIdx = 0;
-    let lastPokeTime = 0;
-
-    // --- Hand Tracking & Controller Setup ---
-    const handModelFactory = new XRHandModelFactory();
-    const controllerModelFactory = new XRControllerModelFactory();
-
-    const hands = [];
-    const PINCH_START_DIST = 0.022; // 2.2 cm hysteresis start
-    const PINCH_END_DIST   = 0.036; // 3.6 cm hysteresis release
-    const GRAB_RADIUS      = 0.13;  // 13 cm grab radius
-
-    for (let i = 0; i < 2; i++) {
-      // Standard controller grip fallback (visible if hand tracking is inactive)
-      const controllerGrip = renderer.xr.getControllerGrip(i);
-      controllerGrip.add(controllerModelFactory.createControllerModel(controllerGrip));
-      scene.add(controllerGrip);
-
-      // Hand tracking space & articulated mesh
-      const hand = renderer.xr.getHand(i);
-      const handModel = handModelFactory.createHandModel(hand, 'mesh');
-      hand.add(handModel);
-      scene.add(hand);
-
-      // Visual pinch cursor at midpoint between thumb-tip and index-finger-tip
-      const cursor = new THREE.Mesh(
-        new THREE.SphereGeometry(0.012, 16, 16),
-        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 })
-      );
-      cursor.visible = false;
-      scene.add(cursor);
-
-      const state = {
-        index: i,
-        hand,
-        cursor,
-        isPinching: false,
-        pinchPoint: new THREE.Vector3(),
-        prevPinchPoint: new THREE.Vector3(),
-        smoothedPinch: new THREE.Vector3(),
-        velocity: new THREE.Vector3(),
-        grabbedObject: null,
-        grabOffset: new THREE.Vector3(),
-        indexTipPos: new THREE.Vector3()
-      };
-
-      // Native WebXR pinch events (also supported alongside joint-distance fallback)
-      hand.addEventListener('pinchstart', () => startPinch(state));
-      hand.addEventListener('pinchend', () => endPinch(state));
-      hand.addEventListener('connected', (e) => {
-        if (e.data && e.data.hand) {
-          statusEl.textContent = 'Status: Hand Tracking Active';
-        }
+    function createGrabbable(geometry, color, x, y, z) {
+      const mat = new THREE.MeshStandardMaterial({
+        color,
+        roughness: 0.25,
+        metalness: 0.15,
+        emissive: 0x000000
       });
-
-      hands.push(state);
+      const mesh = new THREE.Mesh(geometry, mat);
+      mesh.position.set(x, y, z);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.userData.baseColor = color;
+      mesh.userData.velocity = new THREE.Vector3();
+      mesh.userData.isGrabbed = false;
+      scene.add(mesh);
+      grabbableObjects.push(mesh);
+      return mesh;
     }
 
-    function startPinch(state) {
-      if (state.isPinching) return;
-      state.isPinching = true;
-      state.cursor.material.color.setHex(0x4be3ac);
-      state.cursor.scale.setScalar(1.35);
+    createGrabbable(new THREE.BoxGeometry(0.24, 0.24, 0.24), 0x38bdf8, -0.55, 1.05, 0.8);
+    createGrabbable(new THREE.SphereGeometry(0.14, 32, 32), 0xf43f5e, 0.0, 1.05, 0.8);
+    createGrabbable(new THREE.OctahedronGeometry(0.16), 0x34d399, 0.55, 1.05, 0.8);
 
-      // Find nearest grabbable object
-      let nearest = null;
-      let minDist = GRAB_RADIUS;
-      for (const obj of grabbables) {
-        const d = state.smoothedPinch.distanceTo(obj.position);
-        if (d < minDist) {
-          minDist = d;
-          nearest = obj;
+    // =========================================================================
+    // 3. 3D-ВИЗУАЛИЗАЦИЯ ОБЕИХ РУК (21 СУСТАВ + КОСТИ ДЛЯ КАЖДОЙ РУКИ)
+    // =========================================================================
+    const HAND_CONNECTIONS = [
+      [0,1],[1,2],[2,3],[3,4],       // Большой палец
+      [0,5],[5,6],[6,7],[7,8],       // Указательный
+      [0,9],[9,10],[10,11],[11,12],  // Средний
+      [0,13],[13,14],[14,15],[15,16],// Безымянный
+      [0,17],[17,18],[18,19],[19,20],// Мизинец
+      [5,9],[9,13],[13,17]           // Ладонь
+    ];
+
+    class VirtualCameraHand {
+      constructor(index) {
+        this.index = index;
+        this.group = new THREE.Group();
+        this.group.visible = false;
+        scene.add(this.group);
+
+        this.joints = [];
+        this.smoothedLandmarks = Array.from({ length: 21 }, () => new THREE.Vector3());
+        this.initialized = false;
+
+        // Сферы суставов
+        const jointGeo = new THREE.SphereGeometry(0.016, 12, 12);
+        const tipGeo = new THREE.SphereGeometry(0.021, 14, 14);
+
+        for (let i = 0; i < 21; i++) {
+          const isTip = (i === 4 || i === 8 || i === 12 || i === 16 || i === 20);
+          const mat = new THREE.MeshStandardMaterial({
+            color: isTip ? 0x38bdf8 : 0xe2e8f0,
+            emissive: isTip ? 0x0284c7 : 0x000000,
+            roughness: 0.3
+          });
+          const mesh = new THREE.Mesh(isTip ? tipGeo : jointGeo, mat);
+          this.group.add(mesh);
+          this.joints.push(mesh);
+        }
+
+        // Линии (кости) между суставами
+        const lineMat = new THREE.LineBasicMaterial({ color: 0x7dd3fc });
+        this.boneLines = HAND_CONNECTIONS.map(() => {
+          const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+          const line = new THREE.Line(geo, lineMat);
+          this.group.add(line);
+          return line;
+        });
+
+        // Индикатор точки щипка (Pinch)
+        this.pinchCursor = new THREE.Mesh(
+          new THREE.SphereGeometry(0.026, 16, 16),
+          new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.85 })
+        );
+        this.group.add(this.pinchCursor);
+
+        // Состояние захвата
+        this.isPinching = false;
+        this.grabbedObject = null;
+        this.grabOffset = new THREE.Vector3();
+        this.prevPinchPos = new THREE.Vector3();
+        this.handVelocity = new THREE.Vector3();
+      }
+
+      // Преобразование нормализованных координат камеры (0..1) в 3D-пространство сцены
+      landmarkToWorld(lm) {
+        // Зеркалируем X, чтобы движение влево/вправо совпадало с зеркалом
+        const x = (0.5 - lm.x) * 2.4;
+        const y = 1.65 - lm.y * 1.3;
+        // Z оцениваем по глубине MediaPipe + размеру ладони
+        const z = 0.85 + lm.z * 1.4;
+        return new THREE.Vector3(x, y, z);
+      }
+
+      update(landmarks, dt) {
+        this.group.visible = true;
+        // Коэффициент сглаживания (убирает дрожание веб-камеры)
+        const smoothFactor = 1 - Math.exp(-22 * dt);
+
+        for (let i = 0; i < 21; i++) {
+          const target = this.landmarkToWorld(landmarks[i]);
+          if (!this.initialized) {
+            this.smoothedLandmarks[i].copy(target);
+          } else {
+            this.smoothedLandmarks[i].lerp(target, smoothFactor);
+          }
+          this.joints[i].position.copy(this.smoothedLandmarks[i]);
+        }
+        this.initialized = true;
+
+        // Обновление костей
+        HAND_CONNECTIONS.forEach(([a, b], idx) => {
+          const posAttr = this.boneLines[idx].geometry.attributes.position;
+          const pA = this.smoothedLandmarks[a];
+          const pB = this.smoothedLandmarks[b];
+          posAttr.setXYZ(0, pA.x, pA.y, pA.z);
+          posAttr.setXYZ(1, pB.x, pB.y, pB.z);
+          posAttr.needsUpdate = true;
+        });
+
+        // Расчет жеста щипка (расстояние между кончиком большого [4] и указательного [8] пальцев)
+        const thumbTip = this.smoothedLandmarks[4];
+        const indexTip = this.smoothedLandmarks[8];
+        const pinchDist = thumbTip.distanceTo(indexTip);
+
+        const pinchPos = new THREE.Vector3().addVectors(thumbTip, indexTip).multiplyScalar(0.5);
+        this.pinchCursor.position.copy(pinchPos);
+
+        // Скорость руки для броска
+        if (dt > 0) {
+          this.handVelocity.subVectors(pinchPos, this.prevPinchPos).divideScalar(dt);
+        }
+        this.prevPinchPos.copy(pinchPos);
+
+        // Гистерезис щипка: схватываем при < 0.065м, отпускаем при > 0.095м
+        const PINCH_START = 0.065;
+        const PINCH_END = 0.095;
+
+        if (!this.isPinching && pinchDist < PINCH_START) {
+          this.isPinching = true;
+          this.pinchCursor.material.color.setHex(0x22c55e);
+          this.tryGrab(pinchPos);
+        } else if (this.isPinching && pinchDist > PINCH_END) {
+          this.isPinching = false;
+          this.pinchCursor.material.color.setHex(0xfacc15);
+          this.releaseGrab();
+        }
+
+        // Перемещение захваченного объекта
+        if (this.isPinching && this.grabbedObject) {
+          this.grabbedObject.position.copy(pinchPos).add(this.grabOffset);
+          this.grabbedObject.userData.velocity.set(0, 0, 0);
         }
       }
 
-      if (nearest) {
-        // Transfer ownership if grabbed by other hand
-        if (nearest.userData.grabbedBy && nearest.userData.grabbedBy !== state) {
-          nearest.userData.grabbedBy.grabbedObject = null;
-        }
-        state.grabbedObject = nearest;
-        nearest.userData.grabbedBy = state;
-        nearest.userData.velocity.set(0, 0, 0);
-        state.grabOffset.copy(nearest.position).sub(state.smoothedPinch);
-      }
-    }
+      tryGrab(pinchPos) {
+        let closest = null;
+        let minDist = 0.24; // Радиус захвата
 
-    function endPinch(state) {
-      if (!state.isPinching) return;
-      state.isPinching = false;
-      state.cursor.material.color.setHex(0xffffff);
-      state.cursor.scale.setScalar(1.0);
-
-      if (state.grabbedObject) {
-        const obj = state.grabbedObject;
-        // Apply throw inertia
-        obj.userData.velocity.copy(state.velocity).clampLength(0, 4.5);
-        obj.userData.grabbedBy = null;
-        state.grabbedObject = null;
-      }
-    }
-
-    // --- Per-Frame Hand Joint Processing ---
-    const tmpThumb = new THREE.Vector3();
-    const tmpIndex = new THREE.Vector3();
-    const tmpMid   = new THREE.Vector3();
-
-    function updateHands(dt) {
-      const now = performance.now();
-
-      for (const state of hands) {
-        const joints = state.hand.joints;
-        const thumbTip = joints && joints['thumb-tip'];
-        const indexTip = joints && joints['index-finger-tip'];
-
-        if (!thumbTip || !indexTip || !thumbTip.visible || !indexTip.visible) {
-          state.cursor.visible = false;
-          if (state.isPinching) endPinch(state);
-          continue;
-        }
-
-        thumbTip.getWorldPosition(tmpThumb);
-        indexTip.getWorldPosition(tmpIndex);
-        state.indexTipPos.copy(tmpIndex);
-
-        // Compute pinch midpoint & exponential smoothing to eliminate jitter
-        tmpMid.addVectors(tmpThumb, tmpIndex).multiplyScalar(0.5);
-        if (!state.cursor.visible) {
-          state.smoothedPinch.copy(tmpMid);
-          state.prevPinchPoint.copy(tmpMid);
-        } else {
-          const alpha = 1 - Math.exp(-32 * dt); // Frame-rate independent low-pass filter
-          state.prevPinchPoint.copy(state.smoothedPinch);
-          state.smoothedPinch.lerp(tmpMid, alpha);
-        }
-
-        // Instantaneous hand velocity for throwing
-        if (dt > 0.0001) {
-          const instVel = tmpMid.subVectors(state.smoothedPinch, state.prevPinchPoint).divideScalar(dt);
-          state.velocity.lerp(instVel, 0.35);
-        }
-
-        state.cursor.visible = true;
-        state.cursor.position.copy(state.smoothedPinch);
-
-        // Distance-based pinch with hysteresis (reliable across Quest, Vision Pro, Pico)
-        const pinchDist = tmpThumb.distanceTo(tmpIndex);
-        if (!state.isPinching && pinchDist < PINCH_START_DIST) {
-          startPinch(state);
-        } else if (state.isPinching && pinchDist > PINCH_END_DIST) {
-          endPinch(state);
-        }
-
-        // Move grabbed object smoothly
-        if (state.grabbedObject) {
-          const targetPos = tmpMid.copy(state.smoothedPinch).add(state.grabOffset);
-          state.grabbedObject.position.lerp(targetPos, 0.65);
-        }
-
-        // Poke interaction with button using index fingertip
-        const distToButton = state.indexTipPos.distanceTo(pokeButton.position);
-        if (distToButton < 0.075 && now - lastPokeTime > 500) {
-          lastPokeTime = now;
-          themeIdx = (themeIdx + 1) % themes.length;
-          const t = themes[themeIdx];
-          scene.background.setHex(t.bg);
-          scene.fog.color.setHex(t.bg);
-          hemiLight.color.setHex(t.hemi);
-          pokeButton.position.y = 0.885;
-          statusEl.textContent = `Theme: ${t.label}`;
-          setTimeout(() => { pokeButton.position.y = 0.90; }, 160);
-        }
-      }
-    }
-
-    // --- Simple Physics for Released Orbs ---
-    function updatePhysics(dt) {
-      for (const obj of grabbables) {
-        if (obj.userData.grabbedBy) continue;
-        const vel = obj.userData.velocity;
-        if (vel.lengthSq() > 0.0001) {
-          vel.y -= 9.8 * dt * 0.45; // Gentle low-gravity float
-          obj.position.addScaledVector(vel, dt);
-          vel.multiplyScalar(Math.pow(0.25, dt)); // Air damping
-
-          // Keep above tabletop / floor
-          const minY = (Math.hypot(obj.position.x, obj.position.z + 0.85) < 0.65) ? 0.935 : 0.085;
-          if (obj.position.y < minY) {
-            obj.position.y = minY;
-            vel.y = Math.abs(vel.y) * 0.4;
-            vel.x *= 0.7;
-            vel.z *= 0.7;
+        for (const obj of grabbableObjects) {
+          if (obj.userData.isGrabbed) continue;
+          const d = pinchPos.distanceTo(obj.position);
+          if (d < minDist) {
+            minDist = d;
+            closest = obj;
           }
         }
-        obj.rotation.y += dt * 0.6;
+
+        if (closest) {
+          this.grabbedObject = closest;
+          closest.userData.isGrabbed = true;
+          closest.material.emissive.setHex(0x334155);
+          this.grabOffset.subVectors(closest.position, pinchPos);
+        }
+      }
+
+      releaseGrab() {
+        if (this.grabbedObject) {
+          this.grabbedObject.userData.isGrabbed = false;
+          this.grabbedObject.material.emissive.setHex(0x000000);
+          // Передаем инерцию при броске
+          this.grabbedObject.userData.velocity.copy(this.handVelocity).clampLength(0, 4.0);
+          this.grabbedObject = null;
+        }
+      }
+
+      hide() {
+        this.group.visible = false;
+        this.initialized = false;
+        if (this.isPinching) {
+          this.isPinching = false;
+          this.releaseGrab();
+        }
       }
     }
 
-    // --- Resize & Render Loop ---
+    const virtualHands = [new VirtualCameraHand(0), new VirtualCameraHand(1)];
+
+    // =========================================================================
+    // 4. ПОДКЛЮЧЕНИЕ ВЕБ-КАМЕРЫ И MEDIAPIPE HANDS
+    // =========================================================================
+    const videoEl = document.getElementById('webcam');
+    const overlayCanvas = document.getElementById('overlay-canvas');
+    const overlayCtx = overlayCanvas.getContext('2d');
+    const statusEl = document.getElementById('status');
+    const startBtn = document.getElementById('start-cam-btn');
+
+    let latestLandmarks = [];
+
+    const hands = new Hands({
+      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+    });
+
+    hands.setOptions({
+      maxNumHands: 2,
+      modelComplexity: 1,
+      minDetectionConfidence: 0.65,
+      minTrackingConfidence: 0.65
+    });
+
+    hands.onResults((results) => {
+      // Отрисовка мини-превью с камеры и скелета рук
+      overlayCtx.save();
+      overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+      overlayCtx.drawImage(results.image, 0, 0, overlayCanvas.width, overlayCanvas.height);
+
+      if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+        latestLandmarks = results.multiHandLandmarks;
+        statusEl.textContent = `Обнаружено рук: ${results.multiHandLandmarks.length}. Двигайте руками перед камерой!`;
+
+        for (const landmarks of results.multiHandLandmarks) {
+          drawConnectors(overlayCtx, landmarks, HAND_CONNECTIONS, { color: '#38bdf8', lineWidth: 3 });
+          drawLandmarks(overlayCtx, landmarks, { color: '#facc15', lineWidth: 1, radius: 3 });
+        }
+      } else {
+        latestLandmarks = [];
+        statusEl.textContent = 'Камера активна. Покажите ладони в кадре.';
+      }
+      overlayCtx.restore();
+    });
+
+    startBtn.addEventListener('click', async () => {
+      startBtn.disabled = true;
+      statusEl.textContent = 'Запуск камеры и загрузка модели трекинга...';
+
+      try {
+        const cam = new Camera(videoEl, {
+          onFrame: async () => {
+            await hands.send({ image: videoEl });
+          },
+          width: 640,
+          height: 480
+        });
+        await cam.start();
+        startBtn.textContent = 'Камера работает';
+      } catch (err) {
+        console.error(err);
+        statusEl.textContent = 'Ошибка доступа к камере. Проверьте разрешения браузера или HTTPS/localhost.';
+        startBtn.disabled = false;
+      }
+    });
+
+    // =========================================================================
+    // 5. ЦИКЛ РЕНДЕРА И ПРОСТАЯ ФИЗИКА ОБЪЕКТОВ
+    // =========================================================================
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      // Обновление 3D-рук по свежим данным с камеры
+      for (let i = 0; i < 2; i++) {
+        if (latestLandmarks[i]) {
+          virtualHands[i].update(latestLandmarks[i], dt);
+        } else {
+          virtualHands[i].hide();
+        }
+      }
+
+      // Простая гравитация и коллизия со столом для отпущенных объектов
+      const tableTopY = 0.89;
+      for (const obj of grabbableObjects) {
+        if (!obj.userData.isGrabbed) {
+          obj.userData.velocity.y -= 9.8 * dt;
+          obj.position.addScaledVector(obj.userData.velocity, dt);
+
+          // Проверка поверхности стола
+          const halfHeight = 0.12;
+          const onTableX = Math.abs(obj.position.x) < 1.3;
+          const onTableZ = Math.abs(obj.position.z - 0.8) < 0.55;
+
+          if (onTableX && onTableZ && obj.position.y - halfHeight < tableTopY && obj.position.y > 0.5) {
+            obj.position.y = tableTopY + halfHeight;
+            obj.userData.velocity.y *= -0.35;
+            obj.userData.velocity.x *= 0.85;
+            obj.userData.velocity.z *= 0.85;
+          } else if (obj.position.y - halfHeight < 0) {
+            obj.position.y = halfHeight;
+            obj.userData.velocity.y *= -0.35;
+            obj.userData.velocity.x *= 0.85;
+            obj.userData.velocity.z *= 0.85;
+          }
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+
     window.addEventListener('resize', () => {
       camera.aspect = window.innerWidth / window.innerHeight;
       camera.updateProjectionMatrix();
       renderer.setSize(window.innerWidth, window.innerHeight);
     });
 
-    const clock = new THREE.Clock();
-    renderer.setAnimationLoop(() => {
-      const dt = Math.min(clock.getDelta(), 0.05);
-      updateHands(dt);
-      updatePhysics(dt);
-      renderer.render(scene, camera);
-    });
+    animate();
   </script>
 </body>
 </html>
