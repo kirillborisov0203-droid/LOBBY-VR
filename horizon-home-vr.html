@@ -8,18 +8,19 @@
   *{margin:0;padding:0;box-sizing:border-box}
   body{background:#05060a;color:#fff;font-family:system-ui,Arial,sans-serif;overflow:hidden}
   #c{position:fixed;inset:0;width:100%;height:100%;display:block}
-  #hud{position:fixed;top:10px;left:10px;right:10px;z-index:10;pointer-events:none;display:flex;justify-content:space-between;gap:10px}
+  #hud{position:fixed;top:10px;left:10px;right:10px;z-index:10;pointer-events:none;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
   .pill{background:rgba(10,14,28,.72);border:1px solid rgba(255,255,255,.22);padding:8px 11px;border-radius:999px;font-size:13px;backdrop-filter:blur(6px)}
-  #panel{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:11;width:min(560px,94vw);background:rgba(8,12,26,.86);border:1px solid rgba(255,255,255,.25);border-radius:20px;padding:16px}
+  #controls{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:12;display:flex;gap:8px}
+  #controls button{width:auto;margin:0;padding:10px 14px;font-size:14px;border:0;border-radius:999px;font-weight:800;color:#08101f;background:#68e8ff;cursor:pointer}
+  #panel{position:fixed;left:50%;bottom:64px;transform:translateX(-50%);z-index:11;width:min(560px,94vw);background:rgba(8,12,26,.9);border:1px solid rgba(255,255,255,.25);border-radius:20px;padding:16px}
   #panel h1{font-size:19px;margin-bottom:6px}
   #panel p{font-size:13px;line-height:1.45;color:#d8def2}
-  button{width:100%;margin-top:12px;border:0;border-radius:14px;padding:13px;font-size:16px;font-weight:800;color:#08101f;background:linear-gradient(90deg,#68e8ff,#8f7bff,#ff7ad9);cursor:pointer}
-  #video{position:fixed;right:10px;bottom:10px;width:150px;border-radius:14px;opacity:.75;transform:scaleX(-1);z-index:5}
+  #panel button{width:100%;margin-top:12px;border:0;border-radius:14px;padding:13px;font-size:16px;font-weight:800;color:#08101f;background:linear-gradient(90deg,#68e8ff,#8f7bff,#ff7ad9);cursor:pointer}
+  #video{position:fixed;right:10px;top:56px;width:130px;border-radius:14px;opacity:.75;transform:scaleX(-1);z-index:5}
   #status{margin-top:9px;font-size:12px;color:#a9f3ff;min-height:16px}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js"></script>
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -28,13 +29,23 @@
 <div id="hud">
   <div class="pill">Кристаллы: <b id="score">0</b> / 8</div>
   <div class="pill" id="handsState">Руки: выключены</div>
+  <div class="pill" id="orientState">Телефон: поверни горизонтально</div>
+</div>
+
+<div id="controls">
+  <button id="recenter">Центр</button>
+  <button id="pitchUp">Вверх</button>
+  <button id="pitchDown">Вниз</button>
 </div>
 
 <div id="panel">
   <h1>Домашнее VR-лобби</h1>
-  <p>Телефон должен быть в горизонтальном положении. Вставьте его в VR Box, посмотрите прямо на телевизор и нажмите кнопку. Собирайте кристаллы взглядом или щипком пальцев.</p>
-  <button id="start">Разрешить датчики и камеру</button>
-  <div id="status">Нажмите кнопку и дождитесь загрузки.</div>
+  <p>1. Поверни телефон горизонтально.<br>
+     2. Посмотри прямо на телевизор.<br>
+     3. Нажми кнопку ниже.<br>
+     Если камера смотрит не туда — нажми «Центр», когда смотришь на телевизор.</p>
+  <button id="start">Разрешить датчики и заднюю камеру</button>
+  <div id="status">Дождись горизонтального положения телефона.</div>
 </div>
 
 <script>
@@ -105,16 +116,26 @@ gaze.position.set(0,0,-1); camera.add(gaze);
 const handCursor = new THREE.Mesh(new THREE.SphereGeometry(.055,20,20), new THREE.MeshBasicMaterial({color:0x8dffb0}));
 handCursor.visible=false; scene.add(handCursor);
 
-/* Правильный поворот в ландшафте через кватернион */
+/* --- Поворот камеры: калибровка ТОЛЬКО в ландшафте --- */
 const euler = new THREE.Euler();
 const quaternion = new THREE.Quaternion();
 const quaternionYXZ = new THREE.Quaternion();
 const screenQuaternion = new THREE.Quaternion();
 const zee = new THREE.Vector3(0,0,1);
-const yAxis = new THREE.Vector3(0,1,0);
 const xAxis = new THREE.Vector3(1,0,0);
 let calibrated = false;
+let lastOrient = null;
 let startQuaternion = new THREE.Quaternion();
+let pitchFixDeg = 0; // ручная поправка вверх/вниз
+
+function getOrient(){
+  if(screen.orientation && typeof screen.orientation.angle === 'number') return screen.orientation.angle;
+  return window.orientation || 0;
+}
+function isLandscape(){
+  const o = Math.abs(getOrient());
+  return o === 90 || o === 270;
+}
 
 function setOrientation(alpha, beta, gamma, orient){
   euler.set(THREE.MathUtils.degToRad(beta), THREE.MathUtils.degToRad(alpha), THREE.MathUtils.degToRad(-gamma), 'ZXY');
@@ -125,20 +146,44 @@ function setOrientation(alpha, beta, gamma, orient){
 
 window.addEventListener('deviceorientation', e => {
   if(e.alpha === null) return;
-  const orient = (screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle : (window.orientation || 0);
+  const orient = getOrient();
+  const orientEl = document.getElementById('orientState');
+
+  if(!isLandscape()){
+    calibrated = false;
+    orientEl.textContent = 'Телефон: поверни горизонтально';
+    player.quaternion.identity();
+    return;
+  }
+  orientEl.textContent = 'Телефон: горизонтально, готово';
+
+  if(lastOrient !== orient){ lastOrient = orient; calibrated = false; }
+
   setOrientation(e.alpha, e.beta, e.gamma, orient);
+
   if(!calibrated){
     startQuaternion.copy(quaternion);
-    quaternionYXZ.identity();
     calibrated = true;
   }
   const q1 = new THREE.Quaternion().copy(startQuaternion).invert();
   const q2 = quaternion.clone();
   quaternionYXZ.copy(q1).multiply(q2);
+
+  // ручная поправка наклона
+  const corr = new THREE.Quaternion().setFromAxisAngle(xAxis, THREE.MathUtils.degToRad(pitchFixDeg));
+  quaternionYXZ.multiply(corr);
+
   player.quaternion.copy(quaternionYXZ);
 });
 
-let handPos=null, pinch=false;
+window.addEventListener('orientationchange', ()=>{ calibrated = false; lastOrient = getOrient(); });
+
+document.getElementById('recenter').addEventListener('click', ()=>{ calibrated = false; });
+document.getElementById('pitchUp').addEventListener('click', ()=>{ pitchFixDeg += 5; });
+document.getElementById('pitchDown').addEventListener('click', ()=>{ pitchFixDeg -= 5; });
+
+/* --- Руки: задняя камера --- */
+let handPos=null, pinch=false, handsReady=false;
 const video=document.getElementById('video');
 const hands = new Hands({locateFile:f=>`https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${f}`});
 hands.setOptions({maxNumHands:1,modelComplexity:0,minDetectionConfidence:.55,minTrackingConfidence:.45});
@@ -153,6 +198,25 @@ hands.onResults(r=>{
   handCursor.position.copy(handPos); handCursor.visible=true;
 });
 
+async function startBackCamera(){
+  let stream;
+  try{
+    stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{exact:'environment'}}, audio:false});
+  }catch(e){
+    stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}, audio:false});
+  }
+  video.srcObject = stream;
+  await video.play();
+  handsReady = true;
+  async function loop(){
+    if(handsReady && video.readyState >= 2){
+      await hands.send({image: video});
+    }
+    requestAnimationFrame(loop);
+  }
+  loop();
+}
+
 document.getElementById('start').addEventListener('click', async () => {
   const s=document.getElementById('status');
   try{
@@ -162,9 +226,9 @@ document.getElementById('start').addEventListener('click', async () => {
       const r=await DeviceOrientationEvent.requestPermission();
       if(r!=='granted') throw new Error('Датчики запрещены');
     }
-    s.textContent='Запуск камеры и распознавания рук…';
-    const cam=new Camera(video,{onFrame:async()=>await hands.send({image:video}),width:640,height:480});
-    await cam.start();
+    s.textContent='Запуск задней камеры…';
+    await startBackCamera();
+    calibrated = false; // калибровка после поворота в ландшафт и при взгляде на ТВ
     document.getElementById('panel').style.display='none';
   }catch(err){ s.textContent='Ошибка: '+err.message; }
 });
