@@ -7,9 +7,9 @@
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
-      width: 100%; height: 100%; overflow: hidden;
+      ширина: 100%; высота: 100%; переполнение: скрыто;
       background: #05080f; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      color: #fff;
+      цвет: #fff;
     }
     #camVideo {
       position: fixed; inset: 0; width: 100%; height: 100%;
@@ -24,10 +24,10 @@
 
     #startScreen {
       position: fixed; inset: 0; z-index: 999999;
-      background: radial-gradient(circle at center, #111b33 0%, #05080f 100%);
+      фон: радиальный градиент (круг в центре, #111b33 0%, #05080f 100%);
       display: flex; flex-direction: column; align-items: center; justify-content: center;
       padding: 24px; text-align: center;
-      pointer-events: auto;
+      курсор: указатель;
     }
     .logo-badge {
       padding: 6px 14px; border-radius: 999px;
@@ -40,11 +40,10 @@
     #startBtn {
       display: inline-block;
       background: linear-gradient(135deg, #0ea5e9, #2563eb);
-      color: #fff; border: none; border-radius: 16px;
+      цвет: #fff; граница: нет; радиус границы: 16px;
       padding: 20px 36px; font-size: 18px; font-weight: 700;
       box-shadow: 0 10px 30px rgba(14, 165, 233, 0.5);
-      cursor: pointer; touch-action: manipulation;
-      -webkit-tap-highlight-color: rgba(56, 189, 248, 0.4);
+      курсор: указатель;
     }
     #bootLog {
       margin-top: 18px; font-size: 13px; color: #38bdf8; max-width: 340px; min-height: 20px;
@@ -94,429 +93,460 @@
   <canvas id="glCanvas"></canvas>
   <canvas id="handCanvas" width="96" height="72"></canvas>
 
-  <div id="startScreen">
+  <div id="startScreen" onclick="startApp()" ontouchstart="startApp()">
     <div class="logo-badge">Horizon OS • Pure WebGL</div>
     <h1>Пространственное AR-меню</h1>
     <p class="desc">
-      Камера на весь экран, стабилизированная ось α и управление указательным пальцем и щипком.
+      Нажмите в любом месте экрана, чтобы активировать камеру, стабилизированную ось α и 3D-меню.
     </p>
-    <div id="startBtn" role="button" tabindex="0">Запустить AR-пространство</div>
-    <div id="bootLog">JS инициализируется...</div>
+    <button id="startBtn" type="button" onclick="startApp()" ontouchstart="startApp()">Запустить AR-пространство</button>
+    <div id="bootLog">Ожидание запуска...</div>
   </div>
 
   <div id="hudBar">
-    <div class="hud-pill" id="sensorStatus">α: 0° | Жест: поиск</div>
-    <button class="hud-pill" id="recenterBtn" type="button">Центрировать меню</button>
+    <div class="hud-pill" id="sensorStatus">α: 0° | Фактически: поиск</div>
+    <button class="hud-pill" id="recenterBtn" type="button" onclick="recenterMenu()">Центрировать меню</button>
   </div>
 
   <div id="webModal">
     <div id="webHeader">
       <input id="webUrlInput" type="text" value="https://wikipedia.org" />
-      <button class="web-btn" type="button" id="webGoBtn">Перейти</button>
-      <button class="web-btn close" type="button" id="webCloseBtn">✕</button>
+      <button class="web-btn" type="button" onclick="navigateWeb()">Перейти</button>
+      <button class="web-btn close" type="button" onclick="closeWebModal()">✕</button>
     </div>
     <iframe id="webFrame" src="about:blank"></iframe>
   </div>
 
   <script>
-    (function() {
-      var bootLog = document.getElementById('bootLog');
-      if (bootLog) bootLog.textContent = 'JS готов — нажмите кнопку';
+    var bootLog = document.getElementById('bootLog');
+    if (bootLog) bootLog.textContent = 'Скрипт загружен — коснитесь экрана';
 
-      window.onerror = function(msg, url, line) {
-        if (bootLog) bootLog.textContent = 'Ошибка JS: ' + msg + ' (стр. ' + line + ')';
-      };
+    window.onerror = function(msg, url, line) {
+      if (bootLog) bootLog.textContent = 'Ошибка JS: ' + msg + ' (стр. ' + line + ')';
+    };
 
-      var appStarted = false;
-      var video = document.getElementById('camVideo');
-      var glCanvas = document.getElementById('glCanvas');
-      var handCanvas = document.getElementById('handCanvas');
-      var handCtx = handCanvas.getContext('2d', { willReadFrequently: true });
+    var appStarted = false;
+    var video = document.getElementById('camVideo');
+    var glCanvas = document.getElementById('glCanvas');
+    varhandCanvas = document.getElementById('handCanvas');
+    var handCtx = handCanvas.getContext('2d', { willReadFrequently: true });
 
-      var sensorState = {
-        unwrappedAlpha: 0,
-        lastRawAlpha: null,
-        smoothAlpha: 0,
-        smoothBeta: 75,
-        baseAlpha: null
-      };
+    var sensorState = {
+      unwrappedAlpha: 0,
+      lastRawAlpha: null,
+      smoothAlpha: 0,
+      smoothBeta: 75,
+      baseAlpha: null
+    };
 
-      function unwrapAngle(prevRaw, currentRaw, accumulated) {
-        if (prevRaw === null) return currentRaw;
-        var delta = currentRaw - prevRaw;
-        if (delta > 180) delta -= 360;
-        if (delta < -180) delta += 360;
-        return accumulated + delta;
+    function unwrapAngle(prevRaw, currentRaw, accumulation) {
+      if (prevRaw === null) return currentRaw;
+      вар дельта = currentRaw - prevRaw;
+      если (delta > 180) delta -= 360;
+      если (delta < -180) delta += 360;
+      возвращаем накопленное значение + дельта;
+    }
+
+    function onDeviceOrientation(e) {
+      if (e.alpha === null || e.beta === null) return;
+      var a = e.alpha;
+      var b = e.beta;
+
+      sensorState.unwrappedAlpha = unwrapAngle(sensorState.lastRawAlpha, a, sensorState.unwrappedAlpha);
+      sensorState.lastRawAlpha = a;
+
+      var verticalFactor = Math.abs(Math.cos(b * Math.PI / 180));
+      var alphaWeight = Math.max(0.04, Math.min(0.25, verticalFactor * 0.35));
+
+      if (sensorState.baseAlpha === null) {
+        sensorState.baseAlpha = sensorState.unwrappedAlpha;
+        sensorState.smoothAlpha = sensorState.unwrappedAlpha;
       }
 
-      function onDeviceOrientation(e) {
-        if (e.alpha === null || e.beta === null) return;
-        var a = e.alpha;
-        var b = e.beta;
+      sensorState.smoothAlpha += (sensorState.unwrappedAlpha - sensorState.smoothAlpha) * alphaWeight;
+      sensorState.smoothBeta += (b - sensorState.smoothBeta) * 0.18;
+    }
 
-        sensorState.unwrappedAlpha = unwrapAngle(sensorState.lastRawAlpha, a, sensorState.unwrappedAlpha);
-        sensorState.lastRawAlpha = a;
+    function recenterMenu() {
+      sensorState.baseAlpha = sensorState.smoothAlpha;
+      menuTransform.x = 0;
+      menuTransform.y = 0.05;
+      menuTransform.z = -1.65;
+    }
 
-        var verticalFactor = Math.abs(Math.cos(b * Math.PI / 180));
-        var alphaWeight = Math.max(0.04, Math.min(0.25, verticalFactor * 0.35));
+    var menuState = {
+      activeTab: 'apps',
+      яркость: 85,
+      handTrackingEnabled: true,
+      browserUrl: 'https://wikipedia.org',
+      hoverId: null
+    };
 
-        if (sensorState.baseAlpha === null) {
-          sensorState.baseAlpha = sensorState.unwrappedAlpha;
-          sensorState.smoothAlpha = sensorState.unwrappedAlpha;
+    var menuTransform = {
+      x: 0.0,
+      y: 0.05,
+      z: -1.65,
+      ширина: 1,55,
+      высота: 0,96
+    };
+
+    var handState = {
+      обнаружено: false,
+      x: 0.5,
+      y: 0.5,
+      uvX: -1,
+      uvY: -1,
+      pinching: false,
+      wasPinching: false,
+      grabbingMenu: false,
+      grabOffsetX: 0,
+      grabOffsetY: 0
+    };
+
+    function startApp() {
+      Если (appStarted) вернуть;
+      appStarted = true;
+
+      var startScreen = document.getElementById('startScreen');
+      вар hudBar = document.getElementById('hudBar');
+      if (startScreen) startScreen.style.display = 'none';
+      if (hudBar) hudBar.style.display = 'flex';
+      glCanvas.style.pointerEvents = 'auto';
+
+      try {
+        if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+          DeviceOrientationEvent.requestPermission()
+            .then(function(res) {
+              if (res === 'granted') {
+                window.addEventListener('deviceorientation', onDeviceOrientation, true);
+              }
+            })
+            .catch(function() {});
+        } else {
+          window.addEventListener('deviceorientation', onDeviceOrientation, true);
         }
+      } catch (err) {}
 
-        sensorState.smoothAlpha += (sensorState.unwrappedAlpha - sensorState.smoothAlpha) * alphaWeight;
-        sensorState.smoothBeta += (b - sensorState.smoothBeta) * 0.18;
-      }
-
-      function recenterMenu() {
-        sensorState.baseAlpha = sensorState.smoothAlpha;
-        menuTransform.x = 0;
-        menuTransform.y = 0.05;
-        menuTransform.z = -1.65;
-      }
-
-      var menuState = {
-        activeTab: 'apps',
-        brightness: 85,
-        handTrackingEnabled: true,
-        browserUrl: 'https://wikipedia.org',
-        hoverId: null
-      };
-
-      var menuTransform = {
-        x: 0.0,
-        y: 0.05,
-        z: -1.65,
-        width: 1.55,
-        height: 0.96
-      };
-
-      var handState = {
-        detected: false,
-        x: 0.5,
-        y: 0.5,
-        uvX: -1,
-        uvY: -1,
-        pinching: false,
-        wasPinching: false,
-        grabbingMenu: false,
-        grabOffsetX: 0,
-        grabOffsetY: 0
-      };
-
-      function startApp(e) {
-        if (e && e.preventDefault) e.preventDefault();
-        if (appStarted) return;
-        appStarted = true;
-
-        var startScreen = document.getElementById('startScreen');
-        var hudBar = document.getElementById('hudBar');
-        if (startScreen) startScreen.style.display = 'none';
-        if (hudBar) hudBar.style.display = 'flex';
-        glCanvas.style.pointerEvents = 'auto';
-
-        try {
-          if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-            DeviceOrientationEvent.requestPermission()
-              .then(function(res) {
-                if (res === 'granted') {
-                  window.addEventListener('deviceorientation', onDeviceOrientation, true);
-                }
-              })
-              .catch(function() {});
-          } else {
-            window.addEventListener('deviceorientation', onDeviceOrientation, true);
-          }
-        } catch (err) {}
-
-        try {
-          if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-            navigator.mediaDevices.getUserMedia({
-              video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
-              audio: false
-            }).then(function(stream) {
-              video.srcObject = stream;
-              video.play();
-            }).catch(function() {});
-          }
-        } catch (err) {}
-
-        initWebGL();
-        requestAnimationFrame(renderLoop);
-      }
-
-      var startBtn = document.getElementById('startBtn');
-      startBtn.addEventListener('touchstart', startApp, { passive: false });
-      startBtn.addEventListener('pointerdown', startApp);
-      startBtn.addEventListener('click', startApp);
-
-      document.getElementById('recenterBtn').addEventListener('click', recenterMenu);
-      document.getElementById('webGoBtn').addEventListener('click', function() {
-        var val = document.getElementById('webUrlInput').value.trim();
-        if (!val) return;
-        if (val.indexOf('http://') !== 0 && val.indexOf('https://') !== 0) val = 'https://' + val;
-        document.getElementById('webUrlInput').value = val;
-        document.getElementById('webFrame').src = val;
-      });
-      document.getElementById('webCloseBtn').addEventListener('click', function() {
-        document.getElementById('webModal').style.display = 'none';
-        document.getElementById('webFrame').src = 'about:blank';
-      });
-
-      var uiCanvas = document.createElement('canvas');
-      uiCanvas.width = 1024;
-      uiCanvas.height = 640;
-      var uiCtx = uiCanvas.getContext('2d');
-      var uiNeedsRedraw = true;
-      var interactiveZones = [];
-
-      function registerZone(id, x, y, w, h, action) {
-        interactiveZones.push({ id: id, x: x, y: y, w: w, h: h, action: action });
-      }
-
-      function roundRect(ctx, x, y, w, h, r) {
-        ctx.beginPath();
-        ctx.moveTo(x + r, y);
-        ctx.arcTo(x + w, y, x + w, y + h, r);
-        ctx.arcTo(x + w, y + h, x, y + h, r);
-        ctx.arcTo(x, y + h, x, y, r);
-        ctx.arcTo(x, y, x + w, y, r);
-        ctx.closePath();
-      }
-
-      function drawHorizonUI() {
-        interactiveZones = [];
-        var W = uiCanvas.width;
-        var H = uiCanvas.height;
-        uiCtx.clearRect(0, 0, W, H);
-
-        uiCtx.fillStyle = 'rgba(13, 19, 34, 0.88)';
-        roundRect(uiCtx, 16, 16, W - 32, H - 108, 36);
-        uiCtx.fill();
-        uiCtx.lineWidth = 3;
-        uiCtx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
-        uiCtx.stroke();
-
-        uiCtx.fillStyle = handState.grabbingMenu ? '#38bdf8' : 'rgba(255,255,255,0.35)';
-        roundRect(uiCtx, W / 2 - 90, 28, 180, 10, 5);
-        uiCtx.fill();
-        registerZone('drag_bar', 40, 16, W - 80, 56, null);
-
-        uiCtx.fillStyle = '#f8fafc';
-        uiCtx.font = 'bold 30px sans-serif';
-        var titles = { settings: 'Настройки системы', apps: 'Приложения', games: 'Игры' };
-        uiCtx.fillText(titles[menuState.activeTab], 54, 96);
-
-        if (menuState.activeTab === 'settings') {
-          uiCtx.fillStyle = 'rgba(30, 41, 59, 0.85)';
-          roundRect(uiCtx, 54, 130, W - 108, 96, 20);
-          uiCtx.fill();
-          uiCtx.fillStyle = '#e2e8f0';
-          uiCtx.font = '600 24px sans-serif';
-          uiCtx.fillText('Яркость пространства: ' + menuState.brightness + '%', 82, 186);
-
-          var minusHover = menuState.hoverId === 'bright_minus';
-          uiCtx.fillStyle = minusHover ? '#0284c7' : '#334155';
-          roundRect(uiCtx, W - 230, 148, 70, 60, 14);
-          uiCtx.fill();
-          uiCtx.fillStyle = '#fff';
-          uiCtx.fillText('-', W - 201, 186);
-          registerZone('bright_minus', W - 230, 148, 70, 60, function() {
-            menuState.brightness = Math.max(20, menuState.brightness - 15);
-            uiNeedsRedraw = true;
-          });
-
-          var plusHover = menuState.hoverId === 'bright_plus';
-          uiCtx.fillStyle = plusHover ? '#0284c7' : '#334155';
-          roundRect(uiCtx, W - 146, 148, 70, 60, 14);
-          uiCtx.fill();
-          uiCtx.fillStyle = '#fff';
-          uiCtx.fillText('+', W - 119, 186);
-          registerZone('bright_plus', W - 146, 148, 70, 60, function() {
-            menuState.brightness = Math.min(100, menuState.brightness + 15);
-            uiNeedsRedraw = true;
-          });
-
-          uiCtx.fillStyle = 'rgba(30, 41, 59, 0.85)';
-          roundRect(uiCtx, 54, 246, W - 108, 96, 20);
-          uiCtx.fill();
-          uiCtx.fillStyle = '#e2e8f0';
-          uiCtx.fillText('Трекинг указательного пальца и щипка', 82, 302);
-
-          var toggleHover = menuState.hoverId === 'toggle_hand';
-          uiCtx.fillStyle = menuState.handTrackingEnabled ? (toggleHover ? '#38bdf8' : '#0ea5e9') : '#475569';
-          roundRect(uiCtx, W - 210, 264, 134, 60, 30);
-          uiCtx.fill();
-          uiCtx.fillStyle = '#fff';
-          uiCtx.font = 'bold 20px sans-serif';
-          uiCtx.fillText(menuState.handTrackingEnabled ? 'ВКЛ' : 'ВЫКЛ', W - 172, 301);
-          registerZone('toggle_hand', W - 210, 264, 134, 60, function() {
-            menuState.handTrackingEnabled = !menuState.handTrackingEnabled;
-            uiNeedsRedraw = true;
-          });
-
-          var resetHover = menuState.hoverId === 'reset_alpha';
-          uiCtx.fillStyle = resetHover ? '#0284c7' : 'rgba(14, 165, 233, 0.25)';
-          roundRect(uiCtx, 54, 366, W - 108, 84, 20);
-          uiCtx.fill();
-          uiCtx.fillStyle = '#7dd3fc';
-          uiCtx.font = 'bold 22px sans-serif';
-          uiCtx.fillText('Калибровать центр (ось α)', 82, 416);
-          registerZone('reset_alpha', 54, 366, W - 108, 84, function() {
-            recenterMenu();
-            uiNeedsRedraw = true;
-          });
-
-        } else if (menuState.activeTab === 'apps') {
-          uiCtx.fillStyle = 'rgba(30, 41, 59, 0.9)';
-          roundRect(uiCtx, 54, 126, W - 108, 350, 24);
-          uiCtx.fill();
-          uiCtx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
-          uiCtx.lineWidth = 2;
-          uiCtx.stroke();
-
-          uiCtx.fillStyle = '#0ea5e9';
-          roundRect(uiCtx, 82, 154, 76, 76, 20);
-          uiCtx.fill();
-          uiCtx.fillStyle = '#fff';
-          uiCtx.font = 'bold 30px sans-serif';
-          uiCtx.fillText('WEB', 88, 202);
-
-          uiCtx.fillStyle = '#f8fafc';
-          uiCtx.font = 'bold 26px sans-serif';
-          uiCtx.fillText('Horizon Браузер', 180, 188);
-          uiCtx.fillStyle = '#94a3b8';
-          uiCtx.font = '20px sans-serif';
-          uiCtx.fillText(menuState.browserUrl, 180, 220);
-
-          var bookmarks = [
-            { id: 'bm_wiki', label: 'Википедия', url: 'https://wikipedia.org' },
-            { id: 'bm_duck', label: 'DuckDuckGo', url: 'https://duckduckgo.com' },
-            { id: 'bm_example', label: 'Example.com', url: 'https://example.com' }
-          ];
-          for (var i = 0; i < bookmarks.length; i++) {
-            var bm = bookmarks[i];
-            var bx = 82 + i * 290;
-            var isHov = menuState.hoverId === bm.id;
-            uiCtx.fillStyle = isHov ? '#0284c7' : '#0f172a';
-            roundRect(uiCtx, bx, 256, 272, 64, 14);
-            uiCtx.fill();
-            uiCtx.fillStyle = '#e2e8f0';
-            uiCtx.font = '600 20px sans-serif';
-            uiCtx.fillText(bm.label, bx + 20, 295);
-            (function(bItem) {
-              registerZone(bItem.id, bx, 256, 272, 64, function() {
-                menuState.browserUrl = bItem.url;
-                uiNeedsRedraw = true;
-              });
-            })(bm);
-          }
-
-          var openHover = menuState.hoverId === 'open_browser_btn';
-          uiCtx.fillStyle = openHover ? '#38bdf8' : '#0ea5e9';
-          roundRect(uiCtx, 82, 348, W - 164, 96, 20);
-          uiCtx.fill();
-          uiCtx.fillStyle = '#04101f';
-          uiCtx.font = 'bold 26px sans-serif';
-          uiCtx.fillText('Открыть живой сайт в окне', 300, 405);
-          registerZone('open_browser_btn', 82, 348, W - 164, 96, function() {
-            var modal = document.getElementById('webModal');
-            var input = document.getElementById('webUrlInput');
-            var frame = document.getElementById('webFrame');
-            input.value = menuState.browserUrl;
-            frame.src = menuState.browserUrl;
-            modal.style.display = 'flex';
-          });
-
-        } else if (menuState.activeTab === 'games') {
-          uiCtx.fillStyle = 'rgba(30, 41, 59, 0.45)';
-          roundRect(uiCtx, 54, 130, W - 108, 340, 24);
-          uiCtx.fill();
-          uiCtx.fillStyle = '#64748b';
-          uiCtx.font = '600 24px sans-serif';
-          uiCtx.fillText('Раздел «Игры» пока пуст', 365, 308);
+      try {
+        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+          navigator.mediaDevices.getUserMedia({
+            видео: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+            audio: false
+          }).then(function(stream) {
+            video.srcObject = stream;
+            video.play();
+          }).catch(function() {});
         }
+      } catch (err) {}
 
-        var dockW = 680;
-        var dockX = (W - dockW) / 2;
-        var dockY = H - 78;
-        uiCtx.fillStyle = 'rgba(15, 23, 42, 0.94)';
-        roundRect(uiCtx, dockX, dockY, dockW, 68, 34);
+      initWebGL();
+      requestAnimationFrame(renderLoop);
+    }
+
+    document.addEventListener('touchstart', function() {
+      if (!appStarted) startApp();
+    }, true);
+    document.addEventListener('click', function() {
+      if (!appStarted) startApp();
+    }, true);
+
+    function navigateWeb() {
+      var val = document.getElementById('webUrlInput').value.trim();
+      Если (!val) вернуть;
+      if (val.indexOf('http://') !== 0 && val.indexOf('https://') !== 0) val = 'https://' + val;
+      document.getElementById('webUrlInput').value = val;
+      document.getElementById('webFrame').src = val;
+    }
+
+    function closeWebModal() {
+      document.getElementById('webModal').style.display = 'none';
+      document.getElementById('webFrame').src = 'about:blank';
+    }
+
+    var uiCanvas = document.createElement('canvas');
+    uiCanvas.width = 1024;
+    uiCanvas.height = 640;
+    var uiCtx = uiCanvas.getContext('2d');
+    var uiNeedsRedraw = true;
+    var interactiveZones = [];
+
+    function registerZone(id, x, y, w, h, action) {
+      interactiveZones.push({ id: id, x: x, y: y, w: w, h: h, action: action });
+    }
+
+    function roundRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    function drawHorizonUI() {
+      interactiveZones = [];
+      var W = uiCanvas.width;
+      var H = uiCanvas.height;
+      uiCtx.clearRect(0, 0, W, H);
+
+      uiCtx.fillStyle = 'rgba(13, 19, 34, 0.88)';
+      roundRect(uiCtx, 16, 16, W - 32, H - 108, 36);
+      uiCtx.fill();
+      uiCtx.lineWidth = 3;
+      uiCtx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+      uiCtx.stroke();
+
+      uiCtx.fillStyle = handState.grabbingMenu ? '#38bdf8' : 'rgba(255,255,255,0.35)';
+      roundRect(uiCtx, W / 2 - 90, 28, 180, 10, 5);
+      uiCtx.fill();
+      registerZone('drag_bar', 40, 16, W - 80, 56, null);
+
+      uiCtx.fillStyle = '#f8fafc';
+      uiCtx.font = 'bold 30px sans-serif';
+      var titles = { settings: 'Настройки системы', apps: 'Приложения', games: 'Игры' };
+      uiCtx.fillText(titles[menuState.activeTab], 54, 96);
+
+      if (menuState.activeTab === 'settings') {
+        uiCtx.fillStyle = 'rgba(30, 41, 59, 0.85)';
+        roundRect(uiCtx, 54, 130, W - 108, 96, 20);
         uiCtx.fill();
-        uiCtx.strokeStyle = 'rgba(255,255,255,0.18)';
+        uiCtx.fillStyle = '#e2e8f0';
+        uiCtx.font = '600 24 пикселей без засечек';
+        uiCtx.fillText('Яркость пространства: ' + MenuState.brightness + '%', 82, 186);
+
+        var minusHover = menuState.hoverId === 'bright_minus';
+        uiCtx.fillStyle = minusHover? '#0284c7': '#334155';
+        roundRect(uiCtx, W - 230, 148, 70, 60, 14);
+        uiCtx.fill();
+        uiCtx.fillStyle = '#fff';
+        uiCtx.fillText('-', W - 201, 186);
+        registerZone('bright_minus', W - 230, 148, 70, 60, function() {
+          menuState.brightness = Math.max(20, menuState.brightness - 15);
+          uiNeedsRedraw = true;
+        });
+
+        var plusHover = menuState.hoverId === 'bright_plus';
+        uiCtx.fillStyle = plusHover ? '#0284c7' : '#334155';
+        roundRect(uiCtx, W - 146, 148, 70, 60, 14);
+        uiCtx.fill();
+        uiCtx.fillStyle = '#fff';
+        uiCtx.fillText('+', W - 119, 186);
+        registerZone('bright_plus', W - 146, 148, 70, 60, function() {
+          menuState.brightness = Math.min(100, menuState.brightness + 15);
+          uiNeedsRedraw = true;
+        });
+
+        uiCtx.fillStyle = 'rgba(30, 41, 59, 0.85)';
+        roundRect(uiCtx, 54, 246, W - 108, 96, 20);
+        uiCtx.fill();
+        uiCtx.fillStyle = '#e2e8f0';
+        uiCtx.fillText('Трекинг указателя и щипка', 82, 302);
+
+        var toggleHover = menuState.hoverId === 'toggle_hand';
+        uiCtx.fillStyle = menuState.handTrackingEnabled ? (toggleHover ? '#38bdf8' : '#0ea5e9') : '#475569';
+        roundRect(uiCtx, W - 210, 264, 134, 60, 30);
+        uiCtx.fill();
+        uiCtx.fillStyle = '#fff';
+        uiCtx.font = 'bold 20px sans-serif';
+        uiCtx.fillText(menuState.handTrackingEnabled ? 'ВКЛ' : 'ВЫКЛ', W - 172, 301);
+        registerZone('toggle_hand', W - 210, 264, 134, 60, function() {
+          menuState.handTrackingEnabled = !menuState.handTrackingEnabled;
+          uiNeedsRedraw = true;
+        });
+
+        var resetHover = menuState.hoverId === 'reset_alpha';
+        uiCtx.fillStyle = resetHover ? '#0284c7' : 'rgba(14, 165, 233, 0.25)';
+        roundRect(uiCtx, 54, 366, W - 108, 84, 20);
+        uiCtx.fill();
+        uiCtx.fillStyle = '#7dd3fc';
+        uiCtx.font = 'bold 22px sans-serif';
+        uiCtx.fillText('Калибровать центр (ось α)', 82, 416);
+        registerZone('reset_alpha', 54, 366, W - 108, 84, function() {
+          recenterMenu();
+          uiNeedsRedraw = true;
+        });
+
+      } else if (menuState.activeTab === 'apps') {
+        uiCtx.fillStyle = 'rgba(30, 41, 59, 0.9)';
+        roundRect(uiCtx, 54, 126, W - 108, 350, 24);
+        uiCtx.fill();
+        uiCtx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
         uiCtx.lineWidth = 2;
         uiCtx.stroke();
 
-        var tabs = [
-          { id: 'settings', label: 'Настройки' },
-          { id: 'apps', label: 'Приложения' },
-          { id: 'games', label: 'Игры' }
+        uiCtx.fillStyle = '#0ea5e9';
+        roundRect(uiCtx, 82, 154, 76, 76, 20);
+        uiCtx.fill();
+        uiCtx.fillStyle = '#fff';
+        uiCtx.font = 'bold 30px sans-serif';
+        uiCtx.fillText('WEB', 88, 202);
+
+        uiCtx.fillStyle = '#f8fafc';
+        uiCtx.font = 'bold 26px sans-serif';
+        uiCtx.fillText('Горизонт Браузер', 180, 188);
+        uiCtx.fillStyle = '#94a3b8';
+        uiCtx.font = '20px без засечек';
+        uiCtx.fillText(menuState.browserUrl, 180, 220);
+
+        var bookmarks = [
+          { id: 'bm_wiki', метка: 'Википедия', URL: 'https://wikipedia.org' },
+          { id: 'bm_duck', label: 'DuckDuckGo', url: 'https://duckduckgo.com' },
+          { id: 'bm_example', label: 'Example.com', url: 'https://example.com' }
         ];
-        var tabW = (dockW - 24) / 3;
-        for (var t = 0; t < tabs.length; t++) {
-          var tab = tabs[t];
-          var tx = dockX + 12 + t * tabW;
-          var active = menuState.activeTab === tab.id;
-          var hovered = menuState.hoverId === 'tab_' + tab.id;
-
-          if (active || hovered) {
-            uiCtx.fillStyle = active ? '#0ea5e9' : 'rgba(56, 189, 248, 0.25)';
-            roundRect(uiCtx, tx, dockY + 8, tabW - 6, 52, 26);
-            uiCtx.fill();
-          }
-          uiCtx.fillStyle = active ? '#04101f' : '#f1f5f9';
-          uiCtx.font = 'bold 21px sans-serif';
-          uiCtx.fillText(tab.label, tx + 34, dockY + 41);
-
-          (function(tabId) {
-            registerZone('tab_' + tabId, tx, dockY, tabW, 68, function() {
-              menuState.activeTab = tabId;
+        for (var i = 0; i < bookmarks.length; i++) {
+          var bm = bookmarks[i];
+          var bx = 82 + i * 290;
+          вар isHov = MenuState.hoverId === bm.id;
+          uiCtx.fillStyle = isHov? '#0284c7': '#0f172a';
+          roundRect(uiCtx, bx, 256, 272, 64, 14);
+          uiCtx.fill();
+          uiCtx.fillStyle = '#e2e8f0';
+          uiCtx.font = '600 20 пикселей без засечек';
+          uiCtx.fillText(bm.label, bx + 20, 295);
+          (function(bItem) {
+            registerZone(bItem.id, bx, 256, 272, 64, function() {
+              menuState.browserUrl = bItem.url;
               uiNeedsRedraw = true;
             });
-          })(tab.id);
+          })(bm);
         }
 
-        if (handState.detected && handState.uvX >= 0 && handState.uvX <= 1 && handState.uvY >= 0 && handState.uvY <= 1) {
-          var cx = handState.uvX * W;
-          var cy = handState.uvY * H;
-          uiCtx.beginPath();
-          uiCtx.arc(cx, cy, handState.pinching ? 18 : 13, 0, Math.PI * 2);
-          uiCtx.fillStyle = handState.pinching ? 'rgba(56, 189, 248, 0.9)' : 'rgba(255, 255, 255, 0.85)';
+        вар openHover = menuState.hoverId === 'open_browser_btn';
+        uiCtx.fillStyle = openHover ? '#38bdf8' : '#0ea5e9';
+        roundRect(uiCtx, 82, 348, W - 164, 96, 20);
+        uiCtx.fill();
+        uiCtx.fillStyle = '#04101f';
+        uiCtx.font = 'bold 26px sans-serif';
+        uiCtx.fillText('Открыть открытый сайт в окне', 300, 405);
+        registerZone('open_browser_btn', 82, 348, W - 164, 96, function() {
+          var modal = document.getElementById('webModal');
+          var input = document.getElementById('webUrlInput');
+          var frame = document.getElementById('webFrame');
+          input.value = menuState.browserUrl;
+          frame.src = menuState.browserUrl;
+          modal.style.display = 'flex';
+        });
+
+      } else if (menuState.activeTab === 'games') {
+        uiCtx.fillStyle = 'rgba(30, 41, 59, 0.45)';
+        roundRect(uiCtx, 54, 130, W - 108, 340, 24);
+        uiCtx.fill();
+        uiCtx.fillStyle = '#64748b';
+        uiCtx.font = '600 24 пикселей без засечек';
+        uiCtx.fillText('Раздел «Игры» пока пуст', 365, 308);
+      }
+
+      var dockW = 680;
+      var dockX = (W - dockW) / 2;
+      var dockY = H - 78;
+      uiCtx.fillStyle = 'rgba(15, 23, 42, 0.94)';
+      roundRect(uiCtx, DockX, DockY, DockW, 68, 34);
+      uiCtx.fill();
+      uiCtx.strokeStyle = 'rgba(255,255,255,0.18)';
+      uiCtx.lineWidth = 2;
+      uiCtx.stroke();
+
+      var tabs = [
+        { id: 'settings', label: 'Настройки' },
+        { id: 'apps', ярлык: 'Приложения' },
+        { id: 'games', label: 'Игры' }
+      ];
+      var tabW = (dockW - 24) / 3;
+      for (var t = 0; t < tabs.length; t++) {
+        var tab = tabs[t];
+        вар tx = DockX + 12 + т * tabW;
+        вар активный = MenuState.activeTab === tab.id;
+        var hovered = MenuState.hoverId === 'tab_' + tab.id;
+
+        если (активный || наведенный курсор) {
+          uiCtx.fillStyle = active ? '#0ea5e9' : 'rgba(56, 189, 248, 0.25)';
+          roundRect(uiCtx, tx, DockY + 8, TabW - 6, 52, 26);
           uiCtx.fill();
-          uiCtx.lineWidth = 3;
-          uiCtx.strokeStyle = '#0284c7';
-          uiCtx.stroke();
+        }
+        uiCtx.fillStyle = active ? '#04101f' : '#f1f5f9';
+        uiCtx.font = 'bold 21px sans-serif';
+        uiCtx.fillText(tab.label, tx + 34, DockY + 41);
+
+        (function(tabId) {
+          registerZone('tab_' + tabId, tx, dockY, tabW, 68, function() {
+            menuState.activeTab = tabId;
+            uiNeedsRedraw = true;
+          });
+        })(tab.id);
+      }
+
+      if (handState.detected && handState.uvX >= 0 && handState.uvX <= 1 && handState.uvY >= 0 && handState.uvY <= 1) {
+        var cx = handState.uvX * W;
+        var cy = handState.uvY * H;
+        uiCtx.beginPath();
+        uiCtx.arc(cx, cy, handState.pinching ? 18 : 13, 0, Math.PI * 2);
+        uiCtx.fillStyle = handState.pinching ? 'rgba(56, 189, 248, 0.9)' : 'rgba(255, 255, 255, 0.85)';
+        uiCtx.fill();
+        uiCtx.lineWidth = 3;
+        uiCtx.strokeStyle = '#0284c7';
+        uiCtx.stroke();
+      }
+    }
+
+    функция processHandTracking() {
+      if (!menuState.handTrackingEnabled || video.readyState < 2) {
+        handState.detected = false;
+        return;
+      }
+
+      var w = handCanvas.width;
+      var h = handCanvas.height;
+      handCtx.drawImage(video, 0, 0, w, h);
+      var img = handCtx.getImageData(0, 0, w, h).data;
+
+      var minX = w, maxX = 0, minY = h, maxY = 0;
+      var count = 0;
+      var topY = h, topX = w / 2;
+
+      for (var y = 4; y < h - 4; y++) {
+        for (var x = 4; x < w - 4; x++) {
+          var idx = (y * w + x) * 4;
+          var r = img[idx], g = img[idx + 1], b = img[idx + 2];
+
+          var isSkin = (r > 85 && g > 40 && b > 20 &&
+                        р > г && р > б &&
+                        Math.abs(r - g) > 15);
+          если (isSkin) {
+            count++;
+            если (x < minX) minX = x;
+            если (x > maxX) maxX = x;
+            если (y < minY) minY = y;
+            если (y > maxY) maxY = y;
+            if (y < topY) { topY = y; topX = x; }
+          }
         }
       }
 
-      function processHandTracking() {
-        if (!menuState.handTrackingEnabled || video.readyState < 2) {
-          handState.detected = false;
-          return;
-        }
+      if (count > 45 && count < (w * h * 0.55)) {
+        handState.detected = true;
+        var boxW = Math.max(1, maxX - minX);
+        var boxH = Math.max(1, maxY - minY);
+        var aspect = boxH / boxW;
+        var fillRatio = count/(boxW * boxH);
 
-        var w = handCanvas.width;
-        var h = handCanvas.height;
-        handCtx.drawImage(video, 0, 0, w, h);
-        var img = handCtx.getImageData(0, 0, w, h).data;
+        var targetX = topX / w;
+        var targetY = topY / h;
 
-        var minX = w, maxX = 0, minY = h, maxY = 0;
-        var count = 0;
-        var topY = h, topX = w / 2;
+        handState.x += (targetX - handState.x) * 0.35;
+        handState.y += (targetY - handState.y) * 0.35;
 
-        for (var y = 4; y < h - 4; y++) {
-          for (var x = 4; x < w - 4; x++) {
-            var idx = (y * w + x) * 4;
-            var r = img[idx], g = img[idx + 1], b = img[idx + 2];
+        handState.wasPinching = handState.pinching;
+        handState.pinching = (aspect < 1.35 && fillRatio > 0.48);
+      } else {
+        handState.detected = false;
+        handState.wasPinching = handState.pinching;
+        handState.pinching = false;
+        handState.grabbingMenu = false;
+      }
+    }
 
-            var isSkin = (r > 85 && g > 40 && b > 20 &&
-                          r > g && r > b &&
-                          Math.abs(r - g) > 15);
-            if (isSkin) {
-              count++;
-              if (x < minX) minX = x;
-              if (x > maxX) maxX = x;
-              if (y < minY) minY = y;
-              if (y > maxY) maxY = y;
-              if (y < topY) { topY = y; 
+    вар гл, программа, posLoc, uvLoc, mvpLoc, uiTexture;
+
+    function initWebGL() {
+  
