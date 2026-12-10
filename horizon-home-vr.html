@@ -103,14 +103,6 @@
     <div id="bootLog">Ожидание запуска...</div>
   </div>
 
-  <script>
-    var bootLog = document.getElementById('bootLog');
-    if (bootLog) bootLog.textContent = 'Шаг 1/2: Базовый JS работает!';
-    window.onerror = function(msg, url, line) {
-      if (bootLog) bootLog.textContent = 'Ошибка в движке (стр. ' + line + '): ' + msg;
-    };
-  </script>
-
   <div id="hudBar">
     <div class="hud-pill" id="sensorStatus">α: 0° | Жест: поиск</div>
     <button class="hud-pill" id="recenterBtn" type="button">Центрировать меню</button>
@@ -126,6 +118,11 @@
   </div>
 
   <script>
+    var bootLog = document.getElementById('bootLog');
+    window.onerror = function(msg, url, line) {
+      if (bootLog) bootLog.textContent = 'Ошибка (стр. ' + line + '): ' + msg;
+    };
+
     var appStarted = false;
     var video = document.getElementById('camVideo');
     var glCanvas = document.getElementById('glCanvas');
@@ -551,8 +548,311 @@
       resizeCanvas();
       window.addEventListener('resize', resizeCanvas);
 
-      var vsSource = "attribute vec3 
-          </script>
+      gl_Position = uM
+      var vsSource = "attribute vec3 aPos; attribute vec2 aUv; uniform mat4 uMvp; varying vec2 vUv; void main() { vUv = aUv; gl_Position = uMvp * vec4(aPos, 1.0); }";
+      var fsSource = "precision mediump float; varying vec2 vUv; uniform sampler2D uTex; void main() { vec4 col = texture2D(uTex, vUv); if (col.a < 0.02) discard; gl_FragColor = col; }";
+
+      var vs = compileShader(gl.VERTEX_SHADER, vsSource);
+      var fs = compileShader(gl.FRAGMENT_SHADER, fsSource);
+
+      program = gl.createProgram();
+      gl.attachShader(program, vs);
+      gl.attachShader(program, fs);
+      gl.linkProgram(program);
+      gl.useProgram(program);
+
+      posLoc = gl.getAttribLocation(program, 'aPos');
+      uvLoc = gl.getAttribLocation(program, 'aUv');
+      mvpLoc = gl.getUniformLocation(program, 'uMvp');
+
+      var hw = menuTransform.width / 2;
+      var hh = menuTransform.height / 2;
+      var verts = new Float32Array([
+        -hw,  hh, 0,   0, 0,
+        -hw, -hh, 0,   0, 1,
+         hw,  hh, 0,   1, 0,
+         hw, -hh, 0,   1, 1
+      ]);
+
+      var buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, verts, gl.STATIC_DRAW);
+
+      gl.enableVertexAttribArray(posLoc);
+      gl.vertexAttribPointer(posLoc, 3, gl.FLOAT, false, 20, 0);
+      gl.enableVertexAttribArray(uvLoc);
+      gl.vertexAttribPointer(uvLoc, 2, gl.FLOAT, false, 20, 12);
+
+      uiTexture = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, uiTexture);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+      setupTouchFallback();
+    }
+
+    function compileShader(type, src) {
+      var s = gl.createShader(type);
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      return s;
+    }
+
+    function resizeCanvas() {
+      glCanvas.width = window.innerWidth * window.devicePixelRatio;
+      glCanvas.height = window.innerHeight * window.devicePixelRatio;
+      if (gl) gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+    }
+
+    function mat4Perspective(fovRad, aspect, near, far) {
+      var f = 1.0 / Math.tan(fovRad / 2);
+      var nf = 1 / (near - far);
+      return new Float32Array([
+        f / aspect, 0, 0, 0,
+        0, f, 0, 0,
+        0, 0, (far + near) * nf, -1,
+        0, 0, 2 * far * near * nf, 0
+      ]);
+    }
+
+    function mat4Multiply(a, b) {
+      var out = new Float32Array(16);
+      for (var i = 0; i < 4; i++) {
+        for (var j = 0; j < 4; j++) {
+          out[j * 4 + i] =
+            a[0 * 4 + i] * b[j * 4 + 0] +
+            a[1 * 4 + i] * b[j * 4 + 1] +
+            a[2 * 4 + i] * b[j * 4 + 2] +
+            a[3 * 4 + i] * b[j * 4 + 3];
+        }
+      }
+      return out;
+    }
+
+    function mat4RotateY(rad) {
+      var c = Math.cos(rad), s = Math.sin(rad);
+      return new Float32Array([
+        c, 0, -s, 0,
+        0, 1,  0, 0,
+        s, 0,  c, 0,
+        0, 0,  0, 1
+      ]);
+    }
+
+    function mat4RotateX(rad) {
+      var c = Math.cos(rad), s = Math.sin(rad);
+      return new Float32Array([
+        1, 0,  0, 0,
+        0, c,  s, 0,
+        0, -s, c, 0,
+        0, 0,  0, 1
+      ]);
+    }
+
+    function mat4Translate(x, y, z) {
+      return new Float32Array([
+        1, 0, 0, 0,
+        0, 1, 0, 0,
+        0, 0, 1, 0,
+        x, y, z, 1
+      ]);
+    }
+
+    function mat4Invert(m) {
+      var inv = new Float32Array(16);
+      inv[0] = m[5]*m[10]*m[15] - m[5]*m[11]*m[14] - m[9]*m[6]*m[15] + m[9]*m[7]*m[14] + m[13]*m[6]*m[11] - m[13]*m[7]*m[10];
+      inv[4] = -m[4]*m[10]*m[15] + m[4]*m[11]*m[14] + m[8]*m[6]*m[15] - m[8]*m[7]*m[14] - m[12]*m[6]*m[11] + m[12]*m[7]*m[10];
+      inv[8] = m[4]*m[9]*m[15] - m[4]*m[11]*m[13] - m[8]*m[5]*m[15] + m[8]*m[7]*m[13] + m[12]*m[5]*m[11] - m[12]*m[7]*m[9];
+      inv[12] = -m[4]*m[9]*m[14] + m[4]*m[10]*m[13] + m[8]*m[5]*m[14] - m[8]*m[6]*m[13] - m[12]*m[5]*m[10] + m[12]*m[6]*m[9];
+      inv[1] = -m[1]*m[10]*m[15] + m[1]*m[11]*m[14] + m[9]*m[2]*m[15] - m[9]*m[3]*m[14] - m[13]*m[2]*m[11] + m[13]*m[3]*m[10];
+      inv[5] = m[0]*m[10]*m[15] - m[0]*m[11]*m[14] - m[8]*m[2]*m[15] + m[8]*m[3]*m[14] + m[12]*m[2]*m[11] - m[12]*m[3]*m[10];
+      inv[9] = -m[0]*m[9]*m[15] + m[0]*m[11]*m[13] + m[8]*m[1]*m[15] - m[8]*m[3]*m[13] - m[12]*m[1]*m[11] + m[12]*m[3]*m[9];
+      inv[13] = m[0]*m[9]*m[14] - m[0]*m[10]*m[13] - m[8]*m[1]*m[14] + m[8]*m[2]*m[13] + m[12]*m[1]*m[10] - m[12]*m[2]*m[9];
+      inv[2] = m[1]*m[6]*m[15] - m[1]*m[7]*m[14] - m[5]*m[2]*m[15] + m[5]*m[3]*m[14] + m[13]*m[2]*m[7] - m[13]*m[3]*m[6];
+      inv[6] = -m[0]*m[6]*m[15] + m[0]*m[7]*m[14] + m[4]*m[2]*m[15] - m[4]*m[3]*m[14] - m[12]*m[2]*m[7] + m[12]*m[3]*m[6];
+      inv[10] = m[0]*m[5]*m[15] - m[0]*m[7]*m[13] - m[4]*m[1]*m[15] + m[4]*m[3]*m[13] + m[12]*m[1]*m[7] - m[12]*m[3]*m[5];
+      inv[14] = -m[0]*m[5]*m[14] + m[0]*m[6]*m[13] + m[4]*m[1]*m[14] - m[4]*m[2]*m[13] - m[12]*m[1]*m[6] + m[12]*m[2]*m[5];
+      inv[3] = -m[1]*m[6]*m[11] + m[1]*m[7]*m[10] + m[5]*m[2]*m[11] - m[5]*m[3]*m[10] - m[9]*m[2]*m[7] + m[9]*m[3]*m[6];
+      inv[7] = m[0]*m[6]*m[11] - m[0]*m[7]*m[10] - m[4]*m[2]*m[11] + m[4]*m[3]*m[10] + m[8]*m[2]*m[7] - m[8]*m[3]*m[6];
+      inv[11] = -m[0]*m[5]*m[11] + m[0]*m[7]*m[9] + m[4]*m[1]*m[11] - m[4]*m[3]*m[9] - m[8]*m[1]*m[7] + m[8]*m[3]*m[5];
+      inv[15] = m[0]*m[5]*m[10] - m[0]*m[6]*m[9] - m[4]*m[1]*m[10] + m[4]*m[2]*m[9] + m[8]*m[1]*m[6] - m[8]*m[2]*m[5];
+      var det = m[0]*inv[0] + m[1]*inv[4] + m[2]*inv[8] + m[3]*inv[12];
+      if (!det) return m;
+      det = 1.0 / det;
+      for (var i = 0; i < 16; i++) inv[i] *= det;
+      return inv;
+    }
+
+    function transformVec4(m, v) {
+      return [
+        m[0]*v[0] + m[4]*v[1] + m[8]*v[2] + m[12]*v[3],
+        m[1]*v[0] + m[5]*v[1] + m[9]*v[2] + m[13]*v[3],
+        m[2]*v[0] + m[6]*v[1] + m[10]*v[2] + m[14]*v[3],
+        m[3]*v[0] + m[7]*v[1] + m[11]*v[2] + m[15]*v[3]
+      ];
+    }
+
+    var currentMvp = null;
+    function screenToMenuUV(normX, normY) {
+      if (!currentMvp) return null;
+      var inv = mat4Invert(currentMvp);
+      var ndcX = normX * 2 - 1;
+      var ndcY = 1 - normY * 2;
+
+      var nearPt = transformVec4(inv, [ndcX, ndcY, -1, 1]);
+      var farPt = transformVec4(inv, [ndcX, ndcY, 1, 1]);
+      for (var i = 0; i < 3; i++) {
+        nearPt[i] /= nearPt[3];
+        farPt[i] /= farPt[3];
+      }
+      var dirZ = farPt[2] - nearPt[2];
+      if (Math.abs(dirZ) < 1e-5) return null;
+      var t = -nearPt[2] / dirZ;
+      var hitX = nearPt[0] + (farPt[0] - nearPt[0]) * t;
+      var hitY = nearPt[1] + (farPt[1] - nearPt[1]) * t;
+
+      var u = (hitX / menuTransform.width) + 0.5;
+      var v = 0.5 - (hitY / menuTransform.height);
+      return { u: u, v: v };
+    }
+
+    function handleInteraction(normX, normY, isTap, isPinchHold) {
+      var uv = screenToMenuUV(normX, normY);
+      if (!uv) return;
+
+      handState.uvX = uv.u;
+      handState.uvY = uv.v;
+
+      var px = uv.u * uiCanvas.width;
+      var py = uv.v * uiCanvas.height;
+
+      var foundHover = null;
+      var foundZone = null;
+      for (var i = 0; i < interactiveZones.length; i++) {
+        var z = interactiveZones[i];
+        if (px >= z.x && px <= z.x + z.w && py >= z.y && py <= z.y + z.h) {
+          foundHover = z.id;
+          foundZone = z;
+        }
+      }
+
+      if (menuState.hoverId !== foundHover) {
+        menuState.hoverId = foundHover;
+        uiNeedsRedraw = true;
+      }
+
+      if (isTap && foundZone && foundZone.action) {
+        foundZone.action();
+      }
+
+      if (isPinchHold) {
+        if (!handState.grabbingMenu && (foundHover === 'drag_bar' || (uv.u >= 0 && uv.u <= 1 && uv.v >= 0 && uv.v <= 1))) {
+          handState.grabbingMenu = true;
+          handState.grabOffsetX = menuTransform.x - (normX - 0.5) * 2.2;
+          handState.grabOffsetY = menuTransform.y - (0.5 - normY) * 1.6;
+        }
+        if (handState.grabbingMenu) {
+          menuTransform.x = (normX - 0.5) * 2.2 + handState.grabOffsetX;
+          menuTransform.y = (0.5 - normY) * 1.6 + handState.grabOffsetY;
+          uiNeedsRedraw = true;
+        }
+      } else {
+        if (handState.grabbingMenu) {
+          handState.grabbingMenu = false;
+          uiNeedsRedraw = true;
+        }
+      }
+    }
+
+    function setupTouchFallback() {
+      var touchDragging = false;
+      var startX = 0, startY = 0;
+
+      glCanvas.addEventListener('touchstart', function(e) {
+        if (!e.touches || !e.touches[0]) return;
+        var nx = e.touches[0].clientX / window.innerWidth;
+        var ny = e.touches[0].clientY / window.innerHeight;
+        startX = nx; startY = ny;
+        touchDragging = true;
+        handState.detected = true;
+        handState.x = nx; handState.y = ny;
+        handleInteraction(nx, ny, true, false);
+      }, { passive: true });
+
+      glCanvas.addEventListener('touchmove', function(e) {
+        if (!touchDragging || !e.touches || !e.touches[0]) return;
+        var nx = e.touches[0].clientX / window.innerWidth;
+        var ny = e.touches[0].clientY / window.innerHeight;
+        handState.x = nx; handState.y = ny;
+        var moved = Math.hypot(nx - startX, ny - startY) > 0.02;
+        handleInteraction(nx, ny, false, moved);
+      }, { passive: true });
+
+      glCanvas.addEventListener('touchend', function() {
+        touchDragging = false;
+        handState.grabbingMenu = false;
+        uiNeedsRedraw = true;
+      });
+    }
+
+    var frameCounter = 0;
+    function renderLoop() {
+      frameCounter++;
+
+      if (frameCounter % 2 === 0) {
+        processHandTracking();
+      }
+
+      if (handState.detected) {
+        var justPinched = handState.pinching && !handState.wasPinching;
+        handleInteraction(handState.x, handState.y, justPinched, handState.pinching);
+        uiNeedsRedraw = true;
+      }
+
+      if (frameCounter % 10 === 0) {
+        var relAlpha = sensorState.baseAlpha !== null
+          ? Math.round(sensorState.smoothAlpha - sensorState.baseAlpha)
+          : 0;
+        var gestureText = !handState.detected
+          ? 'рука не в кадре'
+          : (handState.pinching ? 'щипок (перемещение)' : 'указательный палец');
+        document.getElementById('sensorStatus').textContent = 'α: ' + relAlpha + '° | ' + gestureText;
+      }
+
+      if (uiNeedsRedraw) {
+        drawHorizonUI();
+        gl.bindTexture(gl.TEXTURE_2D, uiTexture);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, uiCanvas);
+        uiNeedsRedraw = false;
+      }
+
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+
+      var aspect = glCanvas.width / glCanvas.height;
+      var proj = mat4Perspective(60 * Math.PI / 180, aspect, 0.1, 20.0);
+
+      var yawRad = sensorState.baseAlpha !== null
+        ? ((sensorState.smoothAlpha - sensorState.baseAlpha) * Math.PI / 180)
+        : 0;
+      var pitchRad = ((sensorState.smoothBeta - 75) * 0.45) * Math.PI / 180;
+
+      var view = mat4Multiply(mat4RotateX(-pitchRad), mat4RotateY(-yawRad));
+      var model = mat4Translate(menuTransform.x, menuTransform.y, menuTransform.z);
+      currentMvp = mat4Multiply(proj, mat4Multiply(view, model));
+
+      gl.uniformMatrix4fv(mvpLoc, false, currentMvp);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+      requestAnimationFrame(renderLoop);
+    }
+
+    if (bootLog) bootLog.textContent = 'Всё готово — нажмите кнопку!';
+  </script>
 </body>
 </html>
-
