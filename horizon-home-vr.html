@@ -463,15 +463,6 @@ function animate(){
         const worldDir = smoothDir.clone().applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion())).normalize();
         raycaster.set(worldOrigin, worldDir);
 
-        const hits = raycaster.intersectObject(menuMesh);
-        if(hits.length){
-          const uv = hits[0].uv;
-          hitDot.position.copy(hits[0].point);
-          hitDot.visible = true;
-
-          const px = uv.x * 1024, py = (1 - uv.y) * 600;
-          let hov = null;
-          zones.forEach(z=>{ if(px>=z.x && px<=z.x+z.w && py>=z.y && py<=z
                    const hits = raycaster.intersectObject(menuMesh);
         if(hits.length){
           const uv = hits[0].uv;
