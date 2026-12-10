@@ -547,9 +547,9 @@
       gl = glCanvas.getContext('webgl', { alpha: true, antialias: true });
       resizeCanvas();
       window.addEventListener('resize', resizeCanvas);
+gl_Position = uM
 
-      gl_Position = uM
-      var vsSource = "attribute vec3 aPos; attribute vec2 aUv; uniform mat4 uMvp; varying vec2 vUv; void main() { vUv = aUv; gl_Position = uMvp * vec4(aPos, 1.0); }";
+    var vsSource = "attribute vec3 aPos; attribute vec2 aUv; uniform mat4 uMvp; varying vec2 vUv; void main() { vUv = aUv; gl_Position = uMvp * vec4(aPos, 1.0); }";
       var fsSource = "precision mediump float; varying vec2 vUv; uniform sampler2D uTex; void main() { vec4 col = texture2D(uTex, vUv); if (col.a < 0.02) discard; gl_FragColor = col; }";
 
       var vs = compileShader(gl.VERTEX_SHADER, vsSource);
