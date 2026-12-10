@@ -1,1 +1,382 @@
-<!doctype html> <html lang="ru"> <head> <meta charset="utf-8"> <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"> <title>Air Lobby</title> <style> :root{color-scheme:dark;font-family:system-ui,sans-serif}*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101521;color:#edf4ff}button,input{font:inherit}button{border:1px solid #ffffff30;background:#ffffff14;color:inherit;padding:12px 16px;border-radius:14px;cursor:pointer;touch-action:manipulation}button:disabled{opacity:.45;cursor:default}button:hover{background:#ffffff28}.primary{background:#396bef}.primary:hover{background:#527dff}[hidden]{display:none!important}#camera{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}#xrCanvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}#overlay{position:fixed;inset:0;pointer-events:none}#overlay>*{pointer-events:auto}.top{position:absolute;top:max(12px,env(safe-area-inset-top));left:12px;right:12px;display:flex;align-items:flex-start;gap:8px;flex-wrap:wrap}.pill{padding:10px 14px;background:#101827dc;border:1px solid #ffffff25;border-radius:16px;max-width:min(100%,680px);font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}#panel{position:absolute;left:50%;top:50%;width:540px;max-width:calc(100vw - 24px);max-height:calc(100dvh - 100px);transform:translate(-50%,-50%);background:#142036e8;backdrop-filter:blur(20px);border:1px solid #ffffff30;border-radius:24px;box-shadow:0 20px 70px #0007;overflow:auto}#handle{padding:18px 20px;display:flex;justify-content:space-between;align-items:center;cursor:grab;touch-action:none;user-select:none;background:#ffffff08}#handle:active{cursor:grabbing}.tabs{display:flex;gap:8px;padding:12px;flex-wrap:wrap}.tabs button.active{background:#426ce7}.page{padding:0 18px 18px}.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:12px 0}.note{font-size:13px;line-height:1.55;color:#b9c9e2}h2{font-size:20px;margin:12px 0}#url{flex:1;min-width:120px;padding:12px;border:1px solid #ffffff30;border-radius:12px;background:#080f1c;color:white}iframe{display:block;width:100%;height:280px;background:white;border:0;border-radius:14px}#launcher{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:20px;background:radial-gradient(circle at 30% 20%,#263b68,#0c101c 70%)}.card{width:540px;max-width:100%;padding:26px;border-radius:24px;background:#172238;border:1px solid #ffffff25;max-height:90dvh;overflow:auto}.card h1{margin-top:0}.actions{display:flex;flex-wrap:wrap;gap:10px}.error{white-space:pre-wrap;color:#ffd9a8;font-size:13px;line-height:1.5}#cursor{position:absolute;width:24px;height:24px;border:2px solid #7df5db;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none!important;z-index:40;box-shadow:0 0 15px #7df5db88}#cursor.pinched{background:#7df5db;transform:translate(-50%,-50%) scale(.75)}#xrExit{position:absolute;right:12px;bottom:max(12px,env(safe-area-inset-bottom));z-index:30;background:#a63244}#loadingNotice{font-size:13px;color:#ffd49a}a{color:#a7c7ff} </style> </head> <body> <video id="camera" autoplay muted playsinline hidden></video> <canvas id="xrCanvas" hidden></canvas> <div id="overlay"> <div class="top"><span id="status" class="pill" role="status" aria-live="polite">Готово к запуску</span><button id="cameraBtn" type="button">Камера</button><button id="xrBtn" type="button">WebXR / руки</button></div> <main id="panel"> <header id="handle"><strong>◈ Air Lobby</strong><small>Потяни за эту полосу</small></header> <nav class="tabs"><button type="button" class="active" data-tab="settings">Настройки</button><button type="button" data-tab="apps">Приложения</button><button type="button" data-tab="games">Игры</button></nav> <section id="settings" class="page"> <h2>Настройки</h2> <div class="row"><span>Изображение</span><button id="flipBtn" type="button">Отразить камеру</button><button id="switchBtn" type="button">Сменить камеру</button></div> <div class="row"><span>Экран</span><button id="fullscreenBtn" type="button">На весь экран</button></div> <div class="row"><span>Положение меню</span><button id="resetBtn" type="button">По центру</button></div> <div class="row"><span>Камера</span><button id="stopBtn" type="button">Выключить</button></div> <p class="note">Без скачивания библиотек. Камера создаёт AR-подобный фон, но сама по себе не распознаёт пальцы. Настоящее отслеживание рук доступно через WebXR только на совместимом устройстве и браузере. В обычном браузере перемещай меню мышью или касанием. На сенсорном экране за верхнюю полосу меню также можно взяться двумя пальцами.</p> <p class="note">В WebXR наведи курсор от руки на верхнюю полосу и соедини большой и указательный пальцы, чтобы передвинуть меню. Короткий щипок на кнопке нажимает её. Работа внутри встроенных сторонних сайтов щипком не поддерживается.</p> </section> <section id="apps" class="page" hidden> <h2>Браузер</h2> <form id="browserForm" class="row"><input id="url" type="text" inputmode="url" autocomplete="url" placeholder="https://example.com" aria-label="Адрес сайта"><button type="submit">Открыть</button></form> <div class="row"><button id="externalBtn" type="button">Открыть в новой вкладке</button><button id="clearBtn" type="button">Очистить</button></div> <iframe id="browserFrame" title="Встроенный браузер" sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" src="about:blank"></iframe> <p class="note">Некоторые сайты запрещают встраивание через iframe. Это ограничение сайта, а не ошибка кнопки. Если внутри пусто или сообщение об отказе, используй новую вкладку. Встроенный браузер не обходит ограничения безопасности сайтов.</p> </section> <section id="games" class="page" hidden></section> </main> <div id="cursor" hidden></div> <button id="xrExit" type="button" hidden>Выйти из XR</button> <div id="launcher"><div class="card"> <h1>Air Lobby</h1> <p>Камера на фоне и плавающее меню. Начни с камеры или войди без неё.</p> <div class="actions"><button id="startBtn" type="button" class="primary">Запустить с камерой</button><button id="withoutBtn" type="button">Без камеры</button></div> <p id="startupInfo" class="note">Кнопки готовы. Для камеры рекомендуется HTTPS или localhost.</p> <p id="startError" class="error" role="alert"></p> <p id="loadingNotice">Если эта надпись не исчезла, JavaScript заблокирован либо файл сохранён не полностью. Открой HTML в полноценном браузере, а не в предпросмотре файла.</p> <noscript><p class="error">JavaScript отключён. Включи JavaScript для этого сайта.</p></noscript> </div></div> </div> <script> 'use strict'; (function () { var $ = function (id) { return document.getElementById(id); }; var video = $('camera'), panel = $('panel'), status = $('status'); var stream = null, facing = 'user', mirrored = true, starting = false; var session = null, xrRef = null, gl = null, activeHand = null; var gesture = {down:false, x:0, y:0, startX:0, startY:0, moved:false, drag:false, target:null, offsetX:0, offsetY:0}; var handLostAt = 0, lastPoint = null; var pointers = new Map(), pointerDrag = false, pointerOffset = {x:0,y:0}; var lastURL = ''; function say(text) { status.textContent = text; } function errorText(error) { var name = error && error.name || ''; var details = error && error.message || String(error); if (name === 'NotAllowedError') return 'Доступ к камере запрещён браузером, настройками сайта или системой. Проверь разрешения, HTTPS и закрой встроенный просмотрщик.'; if (name === 'NotFoundError') return 'Камера не найдена. Можно войти без камеры.'; if (name === 'NotReadableError') return 'Не удалось прочитать камеру. Возможно, она занята другим приложением.'; if (name === 'OverconstrainedError') return 'Эта камера не поддерживает запрошенные параметры.'; if (name === 'AbortError') return 'Запуск камеры был прерван. Повтори попытку.'; return (name ? name + ': ' : '') + details; } function showError(text) { $('startError').textContent = text; say(text); } window.addEventListener('error', function (e) { showError('Ошибка JavaScript: ' + e.message); }); window.addEventListener('unhandledrejection', function (e) { showError(errorText(e.reason)); }); function stopCamera() { if (stream) stream.getTracks().forEach(function (track) { track.stop(); }); stream = null; video.pause(); video.srcObject = null; video.hidden = true; } async function camera() { if (starting) return false; if (session) { say('Сначала выйди из WebXR.'); return false; } starting = true; $('startBtn').disabled = true; $('cameraBtn').disabled = true; $('startError').textContent = ''; say('Запрашиваю камеру…'); try { if (!window.isSecureContext) throw new Error('Для камеры нужен безопасный контекст. Используй HTTPS или localhost. Режим file:// зависит от браузера.'); if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('API камеры недоступен. Открой страницу в полноценном браузере по HTTPS.'); stopCamera(); stream = await navigator.mediaDevices.getUserMedia({audio:false, video:{facingMode:{ideal:facing},width:{ideal:1280},height:{ideal:720}}}); video.srcObject = stream; video.muted = true; video.hidden = false; try { await video.play(); } catch (playError) { stopCamera(); throw playError; } $('launcher').hidden = true; say('Камера работает. Меню можно перетаскивать за верхнюю полосу.'); return true; } catch (e) { showError(errorText(e)); return false; } finally { starting = false; $('startBtn').disabled = false; $('cameraBtn').disabled = false; } } function place(x,y) { var r = panel.getBoundingClientRect(); var maxX = Math.max(0, innerWidth-r.width); var maxY = Math.max(0, innerHeight-Math.min(r.height,innerHeight)); panel.style.transform = 'none'; panel.style.left = Math.max(0,Math.min(x,maxX)) + 'px'; panel.style.top = Math.max(0,Math.min(y,maxY)) + 'px'; } function centerPanel() { panel.style.left = '50%'; panel.style.top = '50%'; panel.style.transform = 'translate(-50%,-50%)'; } function averagePointers() { var x=0,y=0; pointers.forEach(function (p) { x+=p.x; y+=p.y; }); return {x:x/pointers.size,y:y/pointers.size}; } function anchorPointerDrag() { var p=averagePointers(), r=panel.getBoundingClientRect(); pointerOffset={x:p.x-r.left,y:p.y-r.top}; } $('handle').addEventListener('pointerdown',function(e) { if (e.pointerType === 'mouse' && e.button !== 0) return; e.preventDefault(); pointers.set(e.pointerId,{x:e.clientX,y:e.clientY}); pointerDrag=true; anchorPointerDrag(); try { this.setPointerCapture(e.pointerId); } catch (_) {} }); $('handle').addEventListener('pointermove',function(e) { if (!pointerDrag || !pointers.has(e.pointerId)) return; pointers.set(e.pointerId,{x:e.clientX,y:e.clientY}); var p=averagePointers(); place(p.x-pointerOffset.x,p.y-pointerOffset.y); }); function releasePointer(e) { pointers.delete(e.pointerId); pointerDrag=pointers.size>0; if (pointerDrag) anchorPointerDrag(); } $('handle').addEventListener('pointerup',releasePointer); $('handle').addEventListener('pointercancel',releasePointer); $('handle').addEventListener('lostpointercapture',releasePointer); window.addEventListener('resize',function() { var r=panel.getBoundingClientRect(); place(r.left,r.top); }); $('startBtn').addEventListener('click',camera); $('cameraBtn').addEventListener('click',camera); $('withoutBtn').addEventListener('click',function() { $('launcher').hidden=true; say(starting ? 'Лобби открыто. Запрос камеры ещё ожидает ответа браузера.' : 'Лобби без камеры. Управление мышью или касанием.'); }); $('stopBtn').addEventListener('click',function() { stopCamera(); say('Камера выключена.'); }); $('flipBtn').addEventListener('click',function() { mirrored=!mirrored; video.style.transform=mirrored?'scaleX(-1)':'none'; }); $('switchBtn').addEventListener('click',async function() { if(starting)return; facing=facing==='user'?'environment':'user'; mirrored=facing==='user'; video.style.transform=mirrored?'scaleX(-1)':'none'; await camera(); }); $('resetBtn').addEventListener('click',centerPanel); $('fullscreenBtn').addEventListener('click',async function() { try { if (document.fullscreenElement) await document.exitFullscreen(); else if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen(); else say('Этот браузер не предоставляет полноэкранный режим для страницы.'); } catch(e) { say(errorText(e)); } }); document.querySelectorAll('[data-tab]').forEach(function(button) { button.addEventListener('click',function() { document.querySelectorAll('[data-tab]').forEach(function(b) { b.classList.toggle('active',b===button); }); ['settings','apps','games'].forEach(function(id) { $(id).hidden=id!==button.dataset.tab; }); }); }); function readURL() { var input=$('url').value.trim(); if (!input) throw new Error('Введи адрес сайта.'); if (!/^[a-z][a-z0-9+.-]*:/i.test(input)) input='https://'+input; var url=new URL(input); if (url.protocol!=='https:' && url.protocol!=='http:') throw new Error('Разрешены только адреса HTTP и HTTPS.'); return url.href; } $('browserForm').addEventListener('submit',function(e) { e.preventDefault(); try { lastURL=readURL(); if(location.protocol==='https:' && lastURL.indexOf('http:')===0) { say('HTTP-сайт может быть заблокирован внутри HTTPS-страницы. Используй HTTPS или новую вкладку.'); } else say('Адрес передан встроенному браузеру. Если сайт запретил встраивание, открой его отдельно.'); $('browserFrame').src=lastURL; } catch(err) { say(errorText(err)); } }); $('externalBtn').addEventListener('click',function() { try { var url=$('url').value.trim()?readURL():lastURL; if(!url)throw new Error('Сначала введи адрес.'); window.open(url,'_blank','noopener,noreferrer'); } catch(e) { say(errorText(e)); } }); $('clearBtn').addEventListener('click',function() { $('browserFrame').src='about:blank'; $('url').value=''; lastURL=''; }); /* Нативный WebXR: никаких моделей распознавания и внешних зависимостей. */ /* Нужны immersive-ar, DOM overlay, WebGL и источник ввода с XRHand. */ function clearGesture() { gesture.down=false; gesture.drag=false; gesture.target=null; activeHand=null; lastPoint=null; $('cursor').hidden=true; $('cursor').classList.remove('pinched'); } function updateGesture(x,y,pinch) { var cursor=$('cursor'); cursor.hidden=false; cursor.style.left=x+'px'; cursor.style.top=y+'px'; cursor.classList.toggle('pinched',pinch); if(pinch && !gesture.down) { var target=document.elementFromPoint(x,y), r=panel.getBoundingClientRect(); gesture.down=true; gesture.startX=x; gesture.startY=y; gesture.moved=false; gesture.target=target; gesture.drag=!!(target && target.closest('#handle')); gesture.offsetX=x-r.left; gesture.offsetY=y-r.top; } if(pinch && gesture.down) { if(Math.hypot(x-gesture.startX,y-gesture.startY)>16) gesture.moved=true; if(gesture.drag) place(x-gesture.offsetX,y-gesture.offsetY); } if(!pinch && gesture.down) { if(!gesture.drag && !gesture.moved) { var start=gesture.target && gesture.target.closest('button,input'); var end=document.elementFromPoint(x,y); if(start && end && (start===end || start.contains(end))) { if(start.tagName==='INPUT') start.focus(); else if(!start.disabled) start.click(); } } gesture.down=false; gesture.drag=false; gesture.target=null; } gesture.x=x; gesture.y=y; } function projected(point,view) { var m=view.transform.inverse.matrix, p=view.projectionMatrix; var x=m[0]*point.x+m[4]*point.y+m[8]*point.z+m[12]; var y=m[1]*point.x+m[5]*point.y+m[9]*point.z+m[13]; var z=m[2]*point.x+m[6]*point.y+m[10]*point.z+m[14]; var w=m[3]*point.x+m[7]*point.y+m[11]*point.z+m[15]; var cx=p[0]*x+p[4]*y+p[8]*z+p[12]*w; var cy=p[1]*x+p[5]*y+p[9]*z+p[13]*w; var cw=p[3]*x+p[7]*y+p[11]*z+p[15]*w; if(cw<=0)return null; var nx=cx/cw, ny=cy/cw; if(Math.abs(nx)>1.15 || Math.abs(ny)>1.15)return null; return {x:(nx*.5+.5)*innerWidth,y:(.5-ny*.5)*innerHeight}; } function xrFrame(time,frame) { var current=session; if(!current)return; current.requestAnimationFrame(xrFrame); try { gl.bindFramebuffer(gl.FRAMEBUFFER,current.renderState.baseLayer.framebuffer); gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT); var pose=frame.getViewerPose(xrRef); if(!pose || !pose.views.length) { clearGesture(); return; } var sources=Array.from(current.inputSources).filter(function(s) {return !!s.hand;}); var source=activeHand && sources.indexOf(activeHand)!==-1 ? activeHand : sources[0]; if(!source) { clearGesture(); say('WebXR запущен. Включи отслеживание рук в устройстве и покажи руку перед собой.'); return; } if(activeHand!==source) { clearGesture(); activeHand=source; } var indexSpace=source.hand.get('index-finger-tip'), thumbSpace=source.hand.get('thumb-tip'); var a=indexSpace && frame.getJointPose(indexSpace,xrRef); var b=thumbSpace && frame.getJointPose(thumbSpace,xrRef); if(!a || !b) { if(!handLostAt)handLostAt=time; if(time-handLostAt>150)clearGesture(); return; } handLostAt=0; var ap=a.transform.position,bp=b.transform.position; var distance=Math.hypot(ap.x-bp.x,ap.y-bp.y,ap.z-bp.z); var point=projected({x:(ap.x+bp.x)/2,y:(ap.y+bp.y)/2,z:(ap.z+bp.z)/2},pose.views[0]); if(!point) { clearGesture(); return; } if(lastPoint) { point.x=lastPoint.x*.55+point.x*.45; point.y=lastPoint.y*.55+point.y*.45; } lastPoint=point; var pinched=distance<(gesture.down?.034:.024); updateGesture(point.x,point.y,pinched); } catch(e) { clearGesture(); say('Ошибка WebXR: '+errorText(e)); } } function restoreXR() { session=null; xrRef=null; clearGesture(); $('xrCanvas').hidden=true; $('xrExit').hidden=true; $('xrBtn').disabled=false; say('WebXR завершён. Камеру можно включить заново.'); } $('xrBtn').addEventListener('click',async function() { if(session || starting)return; $('xrBtn').disabled=true; var requested=null; try { if(!window.isSecureContext)throw new Error('Для WebXR нужен HTTPS или localhost.'); if(!navigator.xr)throw new Error('В этом браузере нет WebXR. Обычная камера не предоставляет координаты пальцев.'); /* requestSession вызывается непосредственно из пользовательского нажатия. */ requested=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['dom-overlay','hand-tracking'],domOverlay:{root:$('overlay')}}); session=requested; requested.addEventListener('end',restoreXR,{once:true}); var xrCanvas=$('xrCanvas'); gl=xrCanvas.getContext('webgl',{xrCompatible:true,alpha:true,antialias:true}); if(!gl)throw new Error('WebGL недоступен.'); await gl.makeXRCompatible(); requested.updateRenderState({baseLayer:new XRWebGLLayer(requested,gl,{alpha:true})}); xrRef=await requested.requestReferenceSpace('local'); stopCamera(); $('launcher').hidden=true; xrCanvas.hidden=false; $('xrExit').hidden=false; handLostAt=0; say('WebXR: покажи руку, наведи курсор на меню и сделай щипок.'); requested.requestAnimationFrame(xrFrame); } catch(e) { if(requested) { try { await requested.end(); } catch(_) {} } restoreXR(); say('Не удалось включить XR с руками и экранным меню. Нужна поддержка immersive-ar, hand-tracking и dom-overlay одновременно. '+errorText(e)); } finally { if(!session)$('xrBtn').disabled=false; } }); $('xrExit').addEventListener('click',async function() { if(session) { try { await session.end(); } catch(e) { say(errorText(e)); } } }); $('overlay').addEventListener('beforexrselect',function(e) { e.preventDefault(); }); window.addEventListener('pagehide',stopCamera); $('loadingNotice').hidden=true; $('startupInfo').textContent=window.isSecureContext?'Кнопки готовы. Нажми «Запустить с камерой». Если камера недоступна, можно войти без неё.':'Страница открыта в небезопасном контексте. Меню работает без камеры; для камеры нужен HTTPS или localhost.'; })(); </script> </body> </html>
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <title>Horizon OS AR</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #05080f; font-family: sans-serif; color: #fff; }
+    #cam { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; pointer-events: none; }
+    #gl { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; touch-action: none; }
+    #hc { display: none; }
+    #start {
+      position: fixed; inset: 0; z-index: 9999; background: #070d1a;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 20px;
+    }
+    #btn {
+      background: #0ea5e9; color: #fff; border: none; border-radius: 14px;
+      padding: 18px 32px; font-size: 18px; font-weight: bold; margin-top: 20px; cursor: pointer;
+    }
+    #log { margin-top: 14px; font-size: 13px; color: #38bdf8; }
+    #hud {
+      position: fixed; top: 10px; left: 10px; right: 10px; z-index: 10;
+      display: none; justify-content: space-between; pointer-events: none;
+    }
+    .pill {
+      background: rgba(10,15,28,0.75); border: 1px solid rgba(255,255,255,0.2);
+      padding: 6px 12px; border-radius: 20px; font-size: 12px; color: #fff; pointer-events: auto;
+    }
+    #web {
+      position: fixed; inset: 50px 12px 16px 12px; z-index: 20; background: #0f172a;
+      border: 1px solid #38bdf8; border-radius: 16px; display: none; flex-direction: column; overflow: hidden;
+    }
+    #webBar { display: flex; gap: 6px; padding: 8px; background: #1e293b; }
+    #urlIn { flex: 1; background: #0f172a; border: 1px solid #334155; color: #fff; border-radius: 8px; padding: 6px 10px; }
+    .wbtn { background: #0284c7; color: #fff; border: none; border-radius: 8px; padding: 6px 12px; font-weight: bold; }
+    #frame { flex: 1; border: none; background: #fff; }
+  </style>
+</head>
+<body>
+  <video id="cam" autoplay playsinline muted></video>
+  <canvas id="gl"></canvas>
+  <canvas id="hc" width="80" height="60"></canvas>
+
+  <div id="start">
+    <h2>Horizon OS AR</h2>
+    <p style="color:#94a3b8;font-size:14px;margin-top:8px;">Камера + Стабилизация α + 3D Меню</p>
+    <button id="btn" type="button">Запустить</button>
+    <div id="log">Загрузка...</div>
+  </div>
+
+  <div id="hud">
+    <div class="pill" id="stat">α: 0° | Поиск руки</div>
+    <button class="pill" id="centerBtn" type="button">Центр</button>
+  </div>
+
+  <div id="web">
+    <div id="webBar">
+      <input id="urlIn" type="text" value="https://wikipedia.org" />
+      <button class="wbtn" id="goBtn" type="button">OK</button>
+      <button class="wbtn" id="clsBtn" type="button" style="background:#ef4444;">✕</button>
+    </div>
+    <iframe id="frame" src="about:blank"></iframe>
+  </div>
+
+  <script>
+    var log = document.getElementById('log');
+    window.onerror = function(m, u, l) { if (log) log.textContent = 'Ошибка ' + l + ': ' + m; };
+
+    var started = false, vid = document.getElementById('cam'), glc = document.getElementById('gl');
+    var hc = document.getElementById('hc'), hctx = hc.getContext('2d');
+    var gyro = { lastA: null, unA: 0, smA: 0, smB: 75, baseA: null };
+
+    function onGyro(e) {
+      if (e.alpha === null || e.beta === null) return;
+      var a = e.alpha, b = e.beta;
+      if (gyro.lastA !== null) {
+        var d = a - gyro.lastA;
+        if (d > 180) d -= 360;
+        if (d < -180) d += 360;
+        gyro.unA += d;
+      } else gyro.unA = a;
+      gyro.lastA = a;
+      var w = Math.max(0.04, Math.min(0.25, Math.abs(Math.cos(b * Math.PI / 180)) * 0.35));
+      if (gyro.baseA === null) { gyro.baseA = gyro.unA; gyro.smA = gyro.unA; }
+      gyro.smA += (gyro.unA - gyro.smA) * w;
+      gyro.smB += (b - gyro.smB) * 0.18;
+    }
+
+    var ui = { tab: 'apps', bright: 85, track: true, url: 'https://wikipedia.org', hov: null };
+    var win = { x: 0, y: 0.05, z: -1.65, w: 1.55, h: 0.96 };
+    var hand = { on: false, x: 0.5, y: 0.5, u: -1, v: -1, pinch: false, prevPinch: false, grab: false, gx: 0, gy: 0 };
+
+    function recenter() { gyro.baseA = gyro.smA; win.x = 0; win.y = 0.05; win.z = -1.65; }
+
+    function run() {
+      if (started) return;
+      started = true;
+      document.getElementById('start').style.display = 'none';
+      document.getElementById('hud').style.display = 'flex';
+      glc.style.pointerEvents = 'auto';
+
+      if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) {
+        DeviceOrientationEvent.requestPermission().then(function(r) {
+          if (r === 'granted') window.addEventListener('deviceorientation', onGyro, true);
+        }).catch(function() {});
+      } else window.addEventListener('deviceorientation', onGyro, true);
+
+      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+        navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
+          .then(function(s) { vid.srcObject = s; vid.play(); }).catch(function() {});
+      }
+      initGL();
+      requestAnimationFrame(loop);
+    }
+
+    document.getElementById('btn').onclick = run;
+    document.getElementById('centerBtn').onclick = recenter;
+    document.getElementById('goBtn').onclick = function() {
+      var v = document.getElementById('urlIn').value.trim();
+      if (v && v.indexOf('http') !== 0) v = 'https://' + v;
+      document.getElementById('urlIn').value = v;
+      document.getElementById('frame').src = v;
+    };
+    document.getElementById('clsBtn').onclick = function() {
+      document.getElementById('web').style.display = 'none';
+      document.getElementById('frame').src = 'about:blank';
+    };
+
+    var uic = document.createElement('canvas'); uic.width = 960; uic.height = 600;
+    var uictx = uic.getContext('2d'), dirty = true, zones = [];
+
+    function addZone(id, x, y, w, h, fn) { zones.push({ id: id, x: x, y: y, w: w, h: h, fn: fn }); }
+    function rrect(c, x, y, w, h, r) {
+      c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r);
+      c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+    }
+
+    function drawUI() {
+      zones = []; var W = uic.width, H = uic.height;
+      uictx.clearRect(0, 0, W, H);
+      uictx.fillStyle = 'rgba(13,19,34,0.88)'; rrect(uictx, 16, 16, W - 32, H - 104, 32); uictx.fill();
+      uictx.lineWidth = 3; uictx.strokeStyle = 'rgba(56,189,248,0.5)'; uictx.stroke();
+
+      uictx.fillStyle = hand.grab ? '#38bdf8' : 'rgba(255,255,255,0.4)';
+      rrect(uictx, W / 2 - 80, 26, 160, 10, 5); uictx.fill();
+      addZone('drag', 30, 16, W - 60, 52, null);
+
+      uictx.fillStyle = '#fff'; uictx.font = 'bold 28px sans-serif';
+      var titles = { settings: 'Настройки', apps: 'Приложения', games: 'Игры' };
+      uictx.fillText(titles[ui.tab], 48, 92);
+
+      if (ui.tab === 'settings') {
+        uictx.fillStyle = '#1e293b'; rrect(uictx, 48, 120, W - 96, 86, 18); uictx.fill();
+        uictx.fillStyle = '#fff'; uictx.font = '22px sans-serif';
+        uictx.fillText('Яркость: ' + ui.bright + '%', 74, 170);
+
+        uictx.fillStyle = ui.hov === 'b-' ? '#0284c7' : '#334155';
+        rrect(uictx, W - 210, 135, 64, 56, 12); uictx.fill();
+        uictx.fillStyle = '#fff'; uictx.fillText('-', W - 183, 170);
+        addZone('b-', W - 210, 135, 64, 56, function() { ui.bright = Math.max(20, ui.bright - 15); dirty = true; });
+
+        uictx.fillStyle = ui.hov === 'b+' ? '#0284c7' : '#334155';
+        rrect(uictx, W - 134, 135, 64, 56, 12); uictx.fill();
+        uictx.fillStyle = '#fff'; uictx.fillText('+', W - 109, 170);
+        addZone('b+', W - 134, 135, 64, 56, function() { ui.bright = Math.min(100, ui.bright + 15); dirty = true; });
+
+        uictx.fillStyle = '#1e293b'; rrect(uictx, 48, 224, W - 96, 86, 18); uictx.fill();
+        uictx.fillStyle = '#fff'; uictx.fillText('Трекинг руки', 74, 274);
+        uictx.fillStyle = ui.track ? '#0ea5e9' : '#475569';
+        rrect(uictx, W - 190, 239, 120, 56, 28); uictx.fill();
+        uictx.fillStyle = '#fff'; uictx.fillText(ui.track ? 'ВКЛ' : 'ВЫКЛ', W - 155, 274);
+        addZone('trk', W - 190, 239, 120, 56, function() { ui.track = !ui.track; dirty = true; });
+
+        uictx.fillStyle = ui.hov === 'rst' ? '#0284c7' : 'rgba(14,165,233,0.25)';
+        rrect(uictx, 48, 330, W - 96, 76, 18); uictx.fill();
+        uictx.fillStyle = '#7dd3fc'; uictx.fillText('Калибровать ось α', 74, 376);
+        addZone('rst', 48, 330, W - 96, 76, function() { recenter(); dirty = true; });
+
+      } else if (ui.tab === 'apps') {
+        uictx.fillStyle = '#1e293b'; rrect(uictx, 48, 120, W - 96, 320, 20); uictx.fill();
+        uictx.fillStyle = '#0ea5e9'; rrect(uictx, 74, 146, 70, 70, 16); uictx.fill();
+        uictx.fillStyle = '#fff'; uictx.font = 'bold 26px sans-serif'; uictx.fillText('WEB', 80, 190);
+        uictx.fillText('Браузер', 164, 178);
+        uictx.fillStyle = '#94a3b8'; uictx.font = '18px sans-serif'; uictx.fillText(ui.url, 164, 208);
+
+        var bms = [
+          { id: 'w1', t: 'Википедия', u: 'https://wikipedia.org' },
+          { id: 'w2', t: 'DuckDuckGo', u: 'https://duckduckgo.com' },
+          { id: 'w3', t: 'Example', u: 'https://example.com' }
+        ];
+        for (var i = 0; i < 3; i++) {
+          var bx = 74 + i * 272;
+          uictx.fillStyle = ui.hov === bms[i].id ? '#0284c7' : '#0f172a';
+          rrect(uictx, bx, 236, 256, 58, 12); uictx.fill();
+          uictx.fillStyle = '#fff'; uictx.font = '19px sans-serif'; uictx.fillText(bms[i].t, bx + 18, 272);
+          (function(item) { addZone(item.id, bx, 236, 256, 58, function() { ui.url = item.u; dirty = true; }); })(bms[i]);
+        }
+
+        uictx.fillStyle = ui.hov === 'open' ? '#38bdf8' : '#0ea5e9';
+        rrect(uictx, 74, 316, W - 148, 88, 18); uictx.fill();
+        uictx.fillStyle = '#04101f'; uictx.font = 'bold 24px sans-serif';
+        uictx.fillText('Открыть браузер', 360, 368);
+        addZone('open', 74, 316, W - 148, 88, function() {
+          document.getElementById('urlIn').value = ui.url;
+          document.getElementById('frame').src = ui.url;
+          document.getElementById('web').style.display = 'flex';
+        });
+
+      } else {
+        uictx.fillStyle = 'rgba(30,41,59,0.4)'; rrect(uictx, 48, 120, W - 96, 320, 20); uictx.fill();
+        uictx.fillStyle = '#64748b'; uictx.font = '22px sans-serif'; uictx.fillText('Раздел «Игры» пуст', 370, 285);
+      }
+
+      var dw = 640, dx = (W - dw) / 2, dy = H - 74;
+      uictx.fillStyle = 'rgba(15,23,42,0.95)'; rrect(uictx, dx, dy, dw, 64, 32); uictx.fill();
+      var tabs = [{ id: 'settings', t: 'Настройки' }, { id: 'apps', t: 'Приложения' }, { id: 'games', t: 'Игры' }];
+      var tw = (dw - 20) / 3;
+      for (var t = 0; t < 3; t++) {
+        var tx = dx + 10 + t * tw, act = ui.tab === tabs[t].id;
+        if (act || ui.hov === 't_' + tabs[t].id) {
+          uictx.fillStyle = act ? '#0ea5e9' : 'rgba(56,189,248,0.25)';
+          rrect(uictx, tx, dy + 6, tw - 4, 52, 26); uictx.fill();
+        }
+        uictx.fillStyle = act ? '#04101f' : '#fff'; uictx.font = 'bold 20px sans-serif';
+        uictx.fillText(tabs[t].t, tx + 36, dy + 39);
+        (function(id) { addZone('t_' + id, tx, dy, tw, 64, function() { ui.tab = id; dirty = true; }); })(tabs[t].id);
+      }
+
+      if (hand.on && hand.u >= 0 && hand.u <= 1 && hand.v >= 0 && hand.v <= 1) {
+        uictx.beginPath(); uictx.arc(hand.u * W, hand.v * H, hand.pinch ? 16 : 11, 0, 6.283);
+        uictx.fillStyle = hand.pinch ? '#38bdf8' : '#fff'; uictx.fill();
+      }
+    }
+
+    function trackHand() {
+      if (!ui.track || vid.readyState < 2) { hand.on = false; return; }
+      var w = hc.width, h = hc.height;
+      hctx.drawImage(vid, 0, 0, w, h);
+      var d = hctx.getImageData(0, 0, w, h).data;
+      var minX = w, maxX = 0, minY = h, maxY = 0, cnt = 0, topY = h, topX = w / 2;
+      for (var y = 3; y < h - 3; y++) {
+        for (var x = 3; x < w - 3; x++) {
+          var i = (y * w + x) * 4, r = d[i], g = d[i + 1], b = d[i + 2];
+          if (r > 85 && g > 40 && b > 20 && r > g && r > b && (r - g) > 15) {
+            cnt++;
+            if (x < minX) minX = x; if (x > maxX) maxX = x;
+            if (y < minY) minY = y; if (y > maxY) maxY = y;
+            if (y < topY) { topY = y; topX = x; }
+          }
+        }
+      }
+      if (cnt > 35 && cnt < w * h * 0.55) {
+        hand.on = true;
+        var bw = Math.max(1, maxX - minX), bh = Math.max(1, maxY - minY);
+        hand.x += (topX / w - hand.x) * 0.35;
+        hand.y += (topY / h - hand.y) * 0.35;
+        hand.prevPinch = hand.pinch;
+        hand.pinch = (bh / bw < 1.35 && cnt / (bw * bh) > 0.48);
+      } else { hand.on = false; hand.prevPinch = hand.pinch; hand.pinch = false; hand.grab = false; }
+    }
+
+    var gl, mvpLoc, tex, curMvp = null;
+    function initGL() {
+      gl = glc.getContext('webgl', { alpha: true, antialias: true });
+      resize(); window.addEventListener('resize', resize);
+      var vs = gl.createShader(gl.VERTEX_SHADER);
+      gl.shaderSource(vs, "attribute vec3 p;attribute vec2 u;uniform mat4 m;varying vec2 v;void main(){v=u;gl_Position=m*vec4(p,1.);}");
+      gl.compileShader(vs);
+      var fs = gl.createShader(gl.FRAGMENT_SHADER);
+      gl.shaderSource(fs, "precision mediump float;varying vec2 v;uniform sampler2D t;void main(){vec4 c=texture2D(t,v);if(c.a<0.02)discard;gl_FragColor=c;}");
+      gl.compileShader(fs);
+      var pr = gl.createProgram(); gl.attachShader(pr, vs); gl.attachShader(pr, fs); gl.linkProgram(pr); gl.useProgram(pr);
+      var hw = win.w / 2, hh = win.h / 2;
+      var buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-hw,hh,0,0,0, -hw,-hh,0,0,1, hw,hh,0,1,0, hw,-hh,0,1,1]), gl.STATIC_DRAW);
+      var pL = gl.getAttribLocation(pr, 'p'), uL = gl.getAttribLocation(pr, 'u');
+      gl.enableVertexAttribArray(pL); gl.vertexAttribPointer(pL, 3, gl.FLOAT, false, 20, 0);
+      gl.enableVertexAttribArray(uL); gl.vertexAttribPointer(uL, 2, gl.FLOAT, false, 20, 12);
+      mvpLoc = gl.getUniformLocation(pr, 'm');
+      tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      bindTouch();
+    }
+
+    function resize() {
+      glc.width = innerWidth * devicePixelRatio; glc.height = innerHeight * devicePixelRatio;
+      if (gl) gl.viewport(0, 0, glc.width, glc.height);
+    }
+
+    function mul(a, b) {
+      var o = new Float32Array(16);
+      for (var i = 0; i < 4; i++) for (var j = 0; j < 4; j++)
+        o[j*4+i] = a[i]*b[j*4] + a[4+i]*b[j*4+1] + a[8+i]*b[j*4+2] + a[12+i]*b[j*4+3];
+      return o;
+    }
+
+    function invMat(m) {
+      var v = new Float32Array(16);
+      v[0] = m[5]*m[10]*m[15]-m[5]*m[11]*m[14]-m[9]*m[6]*m[15]+m[9]*m[7]*m[14]+m[13]*m[6]*m[11]-m[13]*m[7]*m[10];
+      v[4] = -m[4]*m[10]*m[15]+m[4]*m[11]*m[14]+m[8]*m[6]*m[15]-m[8]*m[7]*m[14]-m[12]*m[6]*m[11]+m[12]*m[7]*m[10];
+      v[8] = m[4]*m[9]*m[15]-m[4]*m[11]*m[13]-m[8]*m[5]*m[15]+m[8]*m[7]*m[13]+m[12]*m[5]*m[11]-m[12]*m[7]*m[9];
+      v[12] = -m[4]*m[9]*m[14]+m[4]*m[10]*m[13]+m[8]*m[5]*m[14]-m[8]*m[6]*m[13]-m[12]*m[5]*m[10]+m[12]*m[6]*m[9];
+      v[1] = -m[1]*m[10]*m[15]+m[1]*m[11]*m[14]+m[9]*m[2]*m[15]-m[9]*m[3]*m[14]-m[13]*m[2]*m[11]+m[13]*m[3]*m[10];
+      v[5] = m[0]*m[10]*m[15]-m[0]*m[11]*m[14]-m[8]*m[2]*m[15]+m[8]*m[3]*m[14]+m[12]*m[2]*m[11]-m[12]*m[3]*m[10];
+      v[9] = -m[0]*m[9]*m[15]+m[0]*m[11]*m[13]+m[8]*m[1]*m[15]-m[8]*m[3]*m[13]-m[12]*m[1]*m[11]+m[12]*m[3]*m[9];
+      v[13] = m[0]*m[9]*m[14]-m[0]*m[10]*m[13]-m[8]*m[1]*m[14]+m[8]*m[2]*m[13]+m[12]*m[1]*m[10]-m[12]*m[2]*m[9];
+      v[2] = m[1]*m[6]*m[15]-m[1]*m[7]*m[14]-m[5]*m[2]*m[15]+m[5]*m[3]*m[14]+m[13]*m[2]*m[7]-m[13]*m[3]*m[6];
+      v[6] = -m[0]*m[6]*m[15]+m[0]*m[7]*m[14]+m[4]*m[2]*m[15]-m[4]*m[3]*m[14]-m[12]*m[2]*m[7]+m[12]*m[3]*m[6];
+      v[10] = m[0]*m[5]*m[15]-m[0]*m[7]*m[13]-m[4]*m[1]*m[15]+m[4]*m[3]*m[13]+m[12]*m[1]*m[7]-m[12]*m[3]*m[5];
+      v[14] = -m[0]*m[5]*m[14]+m[0]*m[6]*m[13]+m[4]*m[1]*m[14]-m[4]*m[2]*m[13]-m[12]*m[1]*m[6]+m[12]*m[2]*m[5];
+      v[3] = -m[1]*m[6]*m[11]+m[1]*m[7]*m[10]+m[5]*m[2]*m[11]-m[5]*m[3]*m[10]-m[9]*m[2]*m[7]+m[9]*m[3]*m[6];
+      v[7] = m[0]*m[6]*m[11]-m[0]*m[7]*m[10]-m[4]*m[2]*m[11]+m[4]*m[3]*m[10]+m[8]*m[2]*m[7]-m[8]*m[3]*m[6];
+      v[11] = -m[0]*m[5]*m[11]+m[0]*m[7]*m[9]+m[4]*m[1]*m[11]-m[4]*m[3]*m[9]-m[8]*m[1]*m[7]+m[8]*m[3]*m[5];
+      v[15] = m[0]*m[5]*m[10]-m[0]*m[6]*m[9]-m[4]*m[1]*m[10]+m[4]*m[2]*m[9]+m[8]*m[1]*m[6]-m[8]*m[2]*m[5];
+      var d = m[0]*v[0]+m[1]*v[4]+m[2]*v[8]+m[3]*v[12];
+      if (!d) return m; d = 1 / d;
+      for (var i = 0; i < 16; i++) v[i] *= d;
+      return v;
+    }
+
+    function interact(nx, ny, tap, hold) {
+      if (!curMvp) return;
+      var inv = invMat(curMvp), x = nx * 2 - 1, y = 1 - ny * 2;
+      function pt(z) {
+        var r = [inv[0]*x+inv[4]*y+inv[8]*z+inv[12], inv[1]*x+inv[5]*y+inv[9]*z+inv[13], inv[2]*x+inv[6]*y+inv[10]*z+inv[14], inv[3]*x+inv[7]*y+inv[11]*z+inv[15]];
+        return [r[0]/r[3], r[1]/r[3], r[2]/r[3]];
+      }
+      var p1 = pt(-1), p2 = pt(1), dz = p2[2] - p1[2];
+      if (Math.abs(dz) < 1e-5) return;
+      var t = -p1[2] / dz;
+      hand.u = (p1[0] + (p2[0] - p1[0]) * t) / win.w + 0.5;
+      hand.v = 0.5 - (p1[1] + (p2[1] - p1[1]) * t) / win.h;
+
+      var px = hand.u * uic.width, py = hand.v * uic.height, hv = null, zn = null;
+      for (var i = 0; i < zones.length; i++) {
+        var z = zones[i];
+        if (px >= z.x && px <= z.x + z.w && py >= z.y && py <= z.y + z.h) { hv = z.id; zn = z; }
+      }
+      if (ui.hov !== hv) { ui.hov = hv; dirty = true; }
+      if (tap && zn && zn.fn) zn.fn();
+      if (hold) {
+        if (!hand.grab && (hv === 'drag' || (hand.u >= 0 && hand.u <= 1 && hand.v >= 0 && hand.v <= 1))) {
+          hand.grab = true; hand.gx = win.x - (nx - 0.5) * 2.2; hand.gy = win.y - (0.5 - ny) * 1.6;
+        }
+        if (hand.grab) { win.x = (nx - 0.5) * 2.2 + hand.gx; win.y = (0.5 - ny) * 1.6 + hand.gy; dirty = true; }
+      } else if (hand.grab) { hand.grab = false; dirty = true; }
+    }
+
+    function bindTouch() {
+      var drag = false, sx = 0, sy = 0;
+      glc.addEventListener('touchstart', function(e) {
+        var t = e.touches[0]; if (!t) return;
+        sx = t.clientX / innerWidth; sy = t.clientY / innerHeight; drag = true;
+        hand.on = true; hand.x = sx; hand.y = sy; interact(sx, sy, true, false);
+      }, { passive: true });
+      glc.addEventListener('touchmove', function(e) {
+        var t = e.touches[0]; if (!drag || !t) return;
+        var nx = t.clientX / innerWidth, ny = t.clientY / innerHeight;
+        hand.x = nx; hand.y = ny; interact(nx, ny, false, Math.hypot(nx - sx, ny - sy) > 0.02);
+      }, { passive: true });
+      glc.addEventListener('touchend', function() { drag = false; hand.grab = false; dirty = true; });
+    }
+
+    var fc = 0;
+    function loop() {
+      fc++;
+      if (fc % 2 === 0) trackHand();
+      if (hand.on) { interact(hand.x, hand.y, hand.pinch && !hand.prevPinch, hand.pinch); dirty = true; }
+      if (fc % 10 === 0) {
+        var a = gyro.baseA !== null ? Math.round(gyro.smA - gyro.baseA) : 0;
+        document.getElementById('stat').textContent = 'α: ' + a + '° | ' + (hand.on ? (hand.pinch ? 'Щипок' : 'Палец') : 'Нет руки');
+      }
+      if (dirty) {
+        drawUI(); gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, uic); dirty = false;
+      }
+      gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+      var f = 1 / Math.tan(0.5236), asp = glc.width / glc.height, nf = 1 / (0.1
