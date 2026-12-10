@@ -7,8 +7,8 @@
 <style>
   *{margin:0;padding:0;box-sizing:border-box;user-select:none}
   body{background:#000;color:#fff;font-family:system-ui,Arial,sans-serif;overflow:hidden}
-  #stereoCam{position:fixed;inset:0;display:flex;z-index:1}
-  .eye-vid{width:50%;height:100%;object-fit:cover}
+  #stereoCam{position:fixed;inset:0;display:flex;z-index:1;align-items:center;justify-content:space-around}
+  .eye-vid{width:50%;height:100%;object-fit:cover;transition:width .05s,height .05s,border-radius .05s}
   #c{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:2;pointer-events:none}
   #hud{position:fixed;top:10px;left:10px;right:10px;z-index:10;pointer-events:none;display:flex;justify-content:space-between;gap:10px}
   .pill{background:rgba(10,14,28,.72);border:1px solid rgba(255,255,255,.22);padding:7px 12px;border-radius:999px;font-size:12px;backdrop-filter:blur(6px)}
@@ -40,7 +40,7 @@
 
 <div id="panel">
   <h1>Horizon VR — Лобби (2 глаза)</h1>
-  <p>Наведение: луч от указательного пальца («пистолет»). Нажатие: «класс». Перемещение меню: щипок большим и указательным пальцами.</p>
+  <p>Наведение: «пистолет». Нажатие: «класс». Перемещение: щипок за верхнюю капсулу над меню. Размер линз: ползунок в Настройках.</p>
   <button id="start">Разрешить датчики и камеру</button>
   <div id="status">Нажмите кнопку и смотрите прямо.</div>
 </div>
@@ -88,8 +88,22 @@ for(let i=0;i<8;i++){
   scene.add(c); crystals.push(c);
 }
 
-// 3D Меню Horizon OS
-const menuState = { tab:'apps', showBones:true, url:'https://ru.m.wikipedia.org', hover:null, cursorUV:null, grabbed:false };
+// 3D Меню Horizon OS + отдельная капсула перемещения над меню
+const menuState = {
+  tab: 'settings',
+  showBones: true,
+  lensScale: 1.0, // от 0.60 до 1.25
+  url: 'https://ru.m.wikipedia.org',
+  hover: null,
+  cursorUV: null,
+  grabbed: false,
+  draggingSlider: false
+};
+
+const menuRoot = new THREE.Group();
+menuRoot.position.set(0, 1.55, -1.65);
+scene.add(menuRoot);
+
 const uiCanvas = document.createElement('canvas');
 uiCanvas.width = 1024; uiCanvas.height = 600;
 const uctx = uiCanvas.getContext('2d');
@@ -98,49 +112,108 @@ const menuMesh = new THREE.Mesh(
   new THREE.PlaneGeometry(1.5, 0.88),
   new THREE.MeshBasicMaterial({map:uiTex, transparent:true, side:THREE.DoubleSide})
 );
-menuMesh.position.set(0, 1.55, -1.65);
-scene.add(menuMesh);
+menuRoot.add(menuMesh);
+
+// Отдельная 3D-капсула строго НАД меню для удобного захвата щипком
+const capsuleCanvas = document.createElement('canvas');
+capsuleCanvas.width = 512; capsuleCanvas.height = 96;
+const capCtx = capsuleCanvas.getContext('2d');
+const capTex = new THREE.CanvasTexture(capsuleCanvas);
+const capsuleMesh = new THREE.Mesh(
+  new THREE.PlaneGeometry(0.68, 0.13),
+  new THREE.MeshBasicMaterial({map:capTex, transparent:true, side:THREE.DoubleSide})
+);
+capsuleMesh.position.set(0, 0.54, 0.01);
+menuRoot.add(capsuleMesh);
+
+function rRectCtx(c,x,y,w,h,r){
+  c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r);
+  c.arcTo(x+w,y+h,x,y+h,r); c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath();
+}
+
+function drawCapsule(){
+  capCtx.clearRect(0,0,512,96);
+  capCtx.fillStyle = menuState.grabbed ? 'rgba(250, 204, 21, 0.92)' : (menuState.hover==='capsule' ? 'rgba(56, 189, 248, 0.85)' : 'rgba(15, 23, 42, 0.86)');
+  rRectCtx(capCtx, 12, 12, 488, 72, 36);
+  capCtx.fill();
+  capCtx.lineWidth = 4;
+  capCtx.strokeStyle = menuState.grabbed ? '#ffffff' : '#38bdf8';
+  capCtx.stroke();
+
+  capCtx.fillStyle = menuState.grabbed ? '#04101f' : '#e2e8f0';
+  capCtx.font = 'bold 24px sans-serif';
+  capCtx.fillText(menuState.grabbed ? '✥ Перемещение меню...' : '✥ Захватить щипком', 125, 56);
+  capTex.needsUpdate = true;
+}
+drawCapsule();
 
 let zones = [];
-function rRect(x,y,w,h,r){
-  uctx.beginPath(); uctx.moveTo(x+r,y); uctx.arcTo(x+w,y,x+w,y+h,r);
-  uctx.arcTo(x+w,y+h,x,y+h,r); uctx.arcTo(x,y+h,x,y,r); uctx.arcTo(x,y,x+w,y,r); uctx.closePath();
-}
+const SLIDER_RECT = { x: 80, y: 365, w: 864, h: 48 };
+
 function drawUI(){
   zones = [];
   uctx.clearRect(0,0,1024,600);
-  uctx.fillStyle = 'rgba(12,18,34,0.88)'; rRect(16,16,992,486,32); uctx.fill();
+  uctx.fillStyle = 'rgba(12,18,34,0.88)'; rRectCtx(uctx,16,16,992,486,32); uctx.fill();
   uctx.strokeStyle = menuState.grabbed ? '#facc15' : 'rgba(56,189,248,0.5)';
-  uctx.lineWidth = menuState.grabbed ? 6 : 3;
+  uctx.lineWidth = menuState.grabbed ? 5 : 3;
   uctx.stroke();
-
-  // Верхняя ручка перетаскивания щипком
-  uctx.fillStyle = menuState.grabbed ? '#facc15' : 'rgba(255,255,255,0.35)';
-  rRect(422, 26, 180, 10, 5);
-  uctx.fill();
 
   uctx.fillStyle = '#fff'; uctx.font = 'bold 28px sans-serif';
   const titles = {settings:'Настройки', apps:'Приложения', games:'Игры'};
-  uctx.fillText(titles[menuState.tab], 50, 78);
+  uctx.fillText(titles[menuState.tab], 50, 72);
 
   if(menuState.tab === 'settings'){
+    // 1. Скелет рук
     uctx.fillStyle = menuState.hover==='bones' ? '#0284c7' : '#1e293b';
-    rRect(50,110,924,78,18); uctx.fill();
+    rRectCtx(uctx,50,102,924,72,18); uctx.fill();
     uctx.fillStyle = '#fff'; uctx.font = '22px sans-serif';
-    uctx.fillText('Скелет рук (21 кость): ' + (menuState.showBones?'ВКЛ':'ВЫКЛ'), 80, 157);
-    zones.push({id:'bones',x:50,y:110,w:924,h:78,fn:()=>{menuState.showBones=!menuState.showBones; drawUI();}});
+    uctx.fillText('Скелет рук (21 кость): ' + (menuState.showBones?'ВКЛ':'ВЫКЛ'), 80, 146);
+    zones.push({id:'bones',x:50,y:102,w:924,h:72,fn:()=>{menuState.showBones=!menuState.showBones; drawUI();}});
 
+    // 2. Центрировать меню
     uctx.fillStyle = menuState.hover==='center' ? '#0284c7' : '#1e293b';
-    rRect(50,208,924,78,18); uctx.fill();
+    rRectCtx(uctx,50,190,924,72,18); uctx.fill();
     uctx.fillStyle = '#7dd3fc';
-    uctx.fillText('Центрировать меню перед собой', 80, 255);
-    zones.push({id:'center',x:50,y:208,w:924,h:78,fn:()=>{
+    uctx.fillText('Центрировать меню перед собой', 80, 234);
+    zones.push({id:'center',x:50,y:190,w:924,h:72,fn:()=>{
       const dir = new THREE.Vector3(0,0,-1.65).applyQuaternion(player.quaternion);
-      menuMesh.position.copy(player.position).add(dir);
-      menuMesh.lookAt(player.position);
+      menuRoot.position.copy(player.position).add(dir);
+      menuRoot.lookAt(player.position);
     }});
+
+    // 3. Ползунок размера линз (меняется щипком)
+    uctx.fillStyle = '#1e293b';
+    rRectCtx(uctx,50,278,924,165,18); uctx.fill();
+    uctx.fillStyle = '#fff'; uctx.font = 'bold 22px sans-serif';
+    const pct = Math.round(menuState.lensScale * 100);
+    uctx.fillText('Размер линз VR: ' + pct + '% (тяните ползунок щипком)', 80, 326);
+
+    // Дорожка ползунка
+    const sx = SLIDER_RECT.x, sy = SLIDER_RECT.y, sw = SLIDER_RECT.w, sh = SLIDER_RECT.h;
+    uctx.fillStyle = '#0f172a';
+    rRectCtx(uctx, sx, sy + 14, sw, 20, 10);
+    uctx.fill();
+
+    const normVal = Math.max(0, Math.min(1, (menuState.lensScale - 0.60) / (1.25 - 0.60)));
+    const fillW = Math.max(20, normVal * sw);
+    uctx.fillStyle = menuState.draggingSlider ? '#facc15' : '#0ea5e9';
+    rRectCtx(uctx, sx, sy + 14, fillW, 20, 10);
+    uctx.fill();
+
+    // Бегунок ползунка
+    const knobX = sx + normVal * sw;
+    uctx.beginPath();
+    uctx.arc(knobX, sy + 24, 22, 0, Math.PI * 2);
+    uctx.fillStyle = menuState.draggingSlider ? '#facc15' : '#38bdf8';
+    uctx.fill();
+    uctx.lineWidth = 4;
+    uctx.strokeStyle = '#ffffff';
+    uctx.stroke();
+
+    zones.push({id:'lens_slider', x:sx - 20, y:sy - 16, w:sw + 40, h:sh + 32, fn:null});
+
   } else if(menuState.tab === 'apps'){
-    uctx.fillStyle = '#1e293b'; rRect(50,105,924,365,22); uctx.fill();
+    uctx.fillStyle = '#1e293b'; rRectCtx(uctx,50,105,924,365,22); uctx.fill();
     uctx.fillStyle = '#38bdf8'; uctx.font = 'bold 26px sans-serif';
     uctx.fillText('🌐 Horizon Браузер', 80, 158);
     uctx.fillStyle = '#94a3b8'; uctx.font = '20px sans-serif';
@@ -153,13 +226,13 @@ function drawUI(){
     bms.forEach((b,idx)=>{
       const bx = 80 + idx*440;
       uctx.fillStyle = menuState.hover===b.id ? '#0284c7' : '#0f172a';
-      rRect(bx,230,420,68,14); uctx.fill();
+      rRectCtx(uctx,bx,230,420,68,14); uctx.fill();
       uctx.fillStyle = '#fff'; uctx.fillText(b.t, bx+24, 272);
       zones.push({id:b.id,x:bx,y:230,w:420,h:68,fn:()=>{menuState.url=b.u; drawUI();}});
     });
 
     uctx.fillStyle = menuState.hover==='open' ? '#38bdf8' : '#0ea5e9';
-    rRect(80,330,864,96,18); uctx.fill();
+    rRectCtx(uctx,80,330,864,96,18); uctx.fill();
     uctx.fillStyle = '#04101f'; uctx.font = 'bold 26px sans-serif';
     uctx.fillText('Открыть браузер →', 390, 387);
     zones.push({id:'open',x:80,y:330,w:864,h:96,fn:()=>{
@@ -177,7 +250,7 @@ function drawUI(){
   tabs.forEach((t,i)=>{
     const tx = 162 + i*235;
     uctx.fillStyle = menuState.tab===t.id ? '#0ea5e9' : (menuState.hover===t.id ? '#1e3a5f' : '#0f172a');
-    rRect(tx,516,225,68,28); uctx.fill();
+    rRectCtx(uctx,tx,516,225,68,28); uctx.fill();
     uctx.fillStyle = menuState.tab===t.id ? '#04101f' : '#fff';
     uctx.font = 'bold 20px sans-serif';
     uctx.fillText(t.l, tx+26, 557);
@@ -189,7 +262,7 @@ function drawUI(){
     const cy = (1 - menuState.cursorUV.y) * 600;
     uctx.beginPath();
     uctx.arc(cx, cy, 14, 0, Math.PI*2);
-    uctx.fillStyle = menuState.grabbed ? 'rgba(250, 204, 21, 0.95)' : 'rgba(56, 189, 248, 0.95)';
+    uctx.fillStyle = (menuState.grabbed || menuState.draggingSlider) ? 'rgba(250, 204, 21, 0.95)' : 'rgba(56, 189, 248, 0.95)';
     uctx.fill();
     uctx.lineWidth = 3;
     uctx.strokeStyle = '#ffffff';
@@ -198,6 +271,20 @@ function drawUI(){
   uiTex.needsUpdate = true;
 }
 drawUI();
+
+// Применение размера линз к камере и 3D-вьюпортам
+function applyLensScale(){
+  const s = menuState.lensScale;
+  const vL = document.getElementById('videoL');
+  const vR = document.getElementById('videoR');
+  vL.style.width = (50 * s) + '%';
+  vL.style.height = (100 * s) + '%';
+  vR.style.width = (50 * s) + '%';
+  vR.style.height = (100 * s) + '%';
+  const rad = s < 0.98 ? '28px' : '0px';
+  vL.style.borderRadius = rad;
+  vR.style.borderRadius = rad;
+}
 
 // Скелет руки (21 точка + кости + луч)
 const handGroup = new THREE.Group();
@@ -252,7 +339,7 @@ window.addEventListener('deviceorientation', e=>{
   player.quaternion.copy(qSmooth);
 });
 
-/* ===== ЖЕСТЫ: ПИСТОЛЕТ (наведение), КЛАСС (клик), ЩИПОК (перемещение меню) ===== */
+/* ===== ЖЕСТЫ: ПИСТОЛЕТ (наведение), КЛАСС (клик), ЩИПОК (капсула + ползунок линз) ===== */
 let handDetected = false;
 let isGun = false, isThumbUp = false, wasThumbUp = false, isPinch = false;
 const smoothDir = new THREE.Vector3(0, 0, -1);
@@ -283,7 +370,12 @@ hands.onResults(r=>{
     handDetected = false;
     handGroup.visible = false; hitDot.visible = false;
     isGun = false; isThumbUp = false; isPinch = false;
-    if(menuState.grabbed){ menuState.grabbed = false; drawUI(); }
+    if(menuState.grabbed || menuState.draggingSlider){
+      menuState.grabbed = false;
+      menuState.draggingSlider = false;
+      drawCapsule();
+      drawUI();
+    }
     if(menuState.cursorUV){ menuState.cursorUV = null; drawUI(); }
     st.textContent = 'Жест: рука не в кадре';
     return;
@@ -296,7 +388,6 @@ hands.onResults(r=>{
     targetJoints[i].set((p[i].x-0.5)*1.5, -(p[i].y-0.5)*1.1, -1.0 - p[i].z*1.15);
   }
 
-  // Щипок (дистанция между кончиком большого p[4] и кончиком указательного p[8] / размер ладони)
   const pinchDist = Math.hypot(p[4].x - p[8].x, p[4].y - p[8].y);
   const handSize  = Math.hypot(p[9].x - p[0].x, p[9].y - p[0].y) || 0.001;
   isPinch = (pinchDist / handSize) < 0.36;
@@ -312,7 +403,7 @@ hands.onResults(r=>{
   isThumbUp = !isPinch && thumbUp && !indexExt && !middleExt && !ringExt && !pinkyExt;
 
   if(isPinch){
-    st.textContent = 'Жест: ЩИПОК (перемещение меню)';
+    st.textContent = menuState.grabbed ? 'Жест: ПЕРЕМЕЩЕНИЕ КАПСУЛЫ' : (menuState.draggingSlider ? 'Жест: РАЗМЕР ЛИНЗ' : 'Жест: ЩИПОК');
   } else if(isGun){
     st.textContent = 'Жест: ПИСТОЛЕТ (наведение)';
   } else if(isThumbUp){
@@ -321,9 +412,8 @@ hands.onResults(r=>{
     st.textContent = 'Жест: рука в кадре';
   }
 
-  // Нажатие жестом «КЛАСС»
   if(isThumbUp && !wasThumbUp){
-    if(menuState.hover){
+    if(menuState.hover && menuState.hover !== 'capsule' && menuState.hover !== 'lens_slider'){
       const z = zones.find(item=>item.id===menuState.hover);
       if(z && z.fn) z.fn();
     }
@@ -392,11 +482,9 @@ function animate(){
 
   if(handDetected){
     handGroup.visible = menuState.showBones;
-    // Плавная интерполяция всех 21 суставов на каждый кадр
     const smoothStep = 1 - Math.exp(-26 * dt);
     const posArr = boneGeo.attributes.position.array;
-
-    for(let i=0;i<21;i++){
+       for(let i=0;i<21;i++){
       joints[i].position.lerp(targetJoints[i], smoothStep);
     }
     BONES.forEach((b,idx)=>{
@@ -405,44 +493,71 @@ function animate(){
     });
     boneGeo.attributes.position.needsUpdate = true;
 
-    // 1. ПЕРЕМЕЩЕНИЕ МЕНЮ ЩИПКОМ
+    const camWorldPos = camera.getWorldPosition(new THREE.Vector3());
+    const camWorldQuat = camera.getWorldQuaternion(new THREE.Quaternion());
+
     if(isPinch){
       laser.visible = false;
       pinchMid.addVectors(joints[4].position, joints[8].position).multiplyScalar(0.5);
-      const pinchDirLocal = pinchMid.clone().normalize();
-      const camWorldPos = camera.getWorldPosition(new THREE.Vector3());
-      const camWorldQuat = camera.getWorldQuaternion(new THREE.Quaternion());
-      const pinchDirWorld = pinchDirLocal.applyQuaternion(camWorldQuat).normalize();
+      const pinchDirWorld = pinchMid.clone().normalize().applyQuaternion(camWorldQuat).normalize();
+      raycaster.set(camWorldPos, pinchDirWorld);
 
-      if(!menuState.grabbed){
-        // Захватываем меню, если луч щипка направлен в сторону меню
-        raycaster.set(camWorldPos, pinchDirWorld);
-        const hits = raycaster.intersectObject(menuMesh);
-        if(hits.length || camWorldPos.distanceTo(menuMesh.position) < 2.5){
+      if(!menuState.grabbed && !menuState.draggingSlider){
+        const capHits = raycaster.intersectObject(capsuleMesh);
+        if(capHits.length){
           menuState.grabbed = true;
-          grabDistance = camWorldPos.distanceTo(menuMesh.position);
+          grabDistance = camWorldPos.distanceTo(menuRoot.position);
           const targetPt = camWorldPos.clone().addScaledVector(pinchDirWorld, grabDistance);
-          grabOffset.subVectors(menuMesh.position, targetPt);
+          grabOffset.subVectors(menuRoot.position, targetPt);
+          drawCapsule();
           drawUI();
+        } else if(menuState.tab === 'settings'){
+          const menuHits = raycaster.intersectObject(menuMesh);
+          if(menuHits.length){
+            const uv = menuHits[0].uv;
+            const px = uv.x * 1024, py = (1 - uv.y) * 600;
+            if(px >= SLIDER_RECT.x - 30 && px <= SLIDER_RECT.x + SLIDER_RECT.w + 30 &&
+               py >= SLIDER_RECT.y - 30 && py <= SLIDER_RECT.y + SLIDER_RECT.h + 30){
+              menuState.draggingSlider = true;
+            }
+          }
         }
       }
 
       if(menuState.grabbed){
         const targetPos = camWorldPos.clone().addScaledVector(pinchDirWorld, grabDistance).add(grabOffset);
-        menuMesh.position.lerp(targetPos, 1 - Math.exp(-16 * dt));
-        menuMesh.lookAt(camWorldPos);
-        hitDot.position.copy(menuMesh.position);
+        menuRoot.position.lerp(targetPos, 1 - Math.exp(-16 * dt));
+        menuRoot.lookAt(camWorldPos);
+        hitDot.position.copy(capsuleMesh.getWorldPosition(new THREE.Vector3()));
         hitDot.material.color.setHex(0xfacc15);
         hitDot.visible = true;
       }
+      else if(menuState.draggingSlider){
+        const menuHits = raycaster.intersectObject(menuMesh);
+        if(menuHits.length){
+          const uv = menuHits[0].uv;
+          const px = uv.x * 1024;
+          const ratio = Math.max(0, Math.min(1, (px - SLIDER_RECT.x) / SLIDER_RECT.w));
+          menuState.lensScale = 0.60 + ratio * (1.25 - 0.60);
+          menuState.cursorUV = uv;
+          applyLensScale();
+          drawUI();
+          hitDot.position.copy(menuHits[0].point);
+          hitDot.material.color.setHex(0xfacc15);
+          hitDot.visible = true;
+        }
+      } else {
+        hitDot.visible = false;
+      }
     } else {
-      if(menuState.grabbed){
+           if(menuState.grabbed || menuState.draggingSlider){
         menuState.grabbed = false;
+        menuState.draggingSlider = false;
         hitDot.material.color.setHex(0x38bdf8);
+        drawCapsule();
         drawUI();
       }
 
-      // 2. НАВЕДЕНИЕ УКАЗАТЕЛЬНЫМ ПАЛЬЦЕМ («ПИСТОЛЕТ»)
       laser.visible = isGun;
       if(isGun){
         const baseJoint = joints[5].position;
@@ -460,26 +575,41 @@ function animate(){
         laserGeo.attributes.position.needsUpdate = true;
 
         const worldOrigin = camera.localToWorld(tipJoint.clone());
-        const worldDir = smoothDir.clone().applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion())).normalize();
+        const worldDir = smoothDir.clone().applyQuaternion(camWorldQuat).normalize();
         raycaster.set(worldOrigin, worldDir);
 
-                   const hits = raycaster.intersectObject(menuMesh);
-        if(hits.length){
-          const uv = hits[0].uv;
-          hitDot.position.copy(hits[0].point);
+        const capHits = raycaster.intersectObject(capsuleMesh);
+        const menuHits = raycaster.intersectObject(menuMesh);
+
+        if(capHits.length){
+          hitDot.position.copy(capHits[0].point);
+          hitDot.visible = true;
+          if(menuState.hover !== 'capsule'){
+            menuState.hover = 'capsule';
+            menuState.cursorUV = null;
+            drawCapsule();
+            drawUI();
+          }
+        } else if(menuHits.length){
+          const uv = menuHits[0].uv;
+          hitDot.position.copy(menuHits[0].point);
           hitDot.visible = true;
 
           const px = uv.x * 1024, py = (1 - uv.y) * 600;
           let hov = null;
           zones.forEach(z=>{ if(px>=z.x && px<=z.x+z.w && py>=z.y && py<=z.y+z.h) hov = z.id; });
+          const prevHov = menuState.hover;
           menuState.cursorUV = uv;
           menuState.hover = hov;
+          if(prevHov === 'capsule') drawCapsule();
           drawUI();
         } else {
           hitDot.visible = false;
           if(menuState.hover !== null || menuState.cursorUV !== null){
+            const prevHov = menuState.hover;
             menuState.hover = null;
             menuState.cursorUV = null;
+            if(prevHov === 'capsule') drawCapsule();
             drawUI();
           }
         }
@@ -492,14 +622,21 @@ function animate(){
   stereo.update(camera);
   renderer.setScissorTest(true);
 
+  const s = menuState.lensScale;
+  const eyeW = (innerWidth / 2) * s;
+  const eyeH = innerHeight * s;
+  const yOff = (innerHeight - eyeH) / 2;
+  const xOffL = ((innerWidth / 2) - eyeW) / 2;
+  const xOffR = (innerWidth / 2) + xOffL;
+
   // Левый глаз
-  renderer.setViewport(0, 0, innerWidth/2, innerHeight);
-  renderer.setScissor(0, 0, innerWidth/2, innerHeight);
+  renderer.setViewport(xOffL, yOff, eyeW, eyeH);
+  renderer.setScissor(xOffL, yOff, eyeW, eyeH);
   renderer.render(scene, stereo.cameraL);
 
   // Правый глаз
-  renderer.setViewport(innerWidth/2, 0, innerWidth/2, innerHeight);
-  renderer.setScissor(innerWidth/2, 0, innerWidth/2, innerHeight);
+  renderer.setViewport(xOffR, yOff, eyeW, eyeH);
+  renderer.setScissor(xOffR, yOff, eyeW, eyeH);
   renderer.render(scene, stereo.cameraR);
 }
 animate();
