@@ -93,43 +93,44 @@
   <canvas id="glCanvas"></canvas>
   <canvas id="handCanvas" width="96" height="72"></canvas>
 
-  <div id="startScreen" onclick="startApp()" ontouchstart="startApp()">
+  <div id="startScreen">
     <div class="logo-badge">Horizon OS • Pure WebGL</div>
     <h1>Пространственное AR-меню</h1>
     <p class="desc">
-      Нажмите в любое место экрана, чтобы запустить камеру, стабилизированную ось α и 3D-меню.
+      Нажмите на кнопку ниже, чтобы запустить камеру, стабилизированную ось α и 3D-меню.
     </p>
-    <button id="startBtn" type="button" onclick="startApp()" ontouchstart="startApp()">Запустить AR-пространство</button>
+    <button id="startBtn" type="button">Запустить AR-пространство</button>
     <div id="bootLog">Ожидание запуска...</div>
   </div>
 
+  <script>
+    var bootLog = document.getElementById('bootLog');
+    if (bootLog) bootLog.textContent = 'Шаг 1/2: Базовый JS работает!';
+    window.onerror = function(msg, url, line) {
+      if (bootLog) bootLog.textContent = 'Ошибка в движке (стр. ' + line + '): ' + msg;
+    };
+  </script>
+
   <div id="hudBar">
     <div class="hud-pill" id="sensorStatus">α: 0° | Жест: поиск</div>
-    <button class="hud-pill" id="recenterBtn" type="button" onclick="recenterMenu()">Центрировать меню</button>
+    <button class="hud-pill" id="recenterBtn" type="button">Центрировать меню</button>
   </div>
 
   <div id="webModal">
     <div id="webHeader">
       <input id="webUrlInput" type="text" value="about:blank" />
-      <button class="web-btn" type="button" onclick="navigateWeb()">Перейти</button>
-      <button class="web-btn close" type="button" onclick="closeWebModal()">✕</button>
+      <button class="web-btn" type="button" id="webGoBtn">Перейти</button>
+      <button class="web-btn close" type="button" id="webCloseBtn">✕</button>
     </div>
     <iframe id="webFrame" src="about:blank"></iframe>
   </div>
 
   <script>
-    var bootLog = document.getElementById('bootLog');
-    if (bootLog) bootLog.textContent = 'Скрипт загружен — коснитесь экрана';
-
-    window.onerror = function(msg, url, line) {
-      if (bootLog) bootLog.textContent = 'Ошибка JS: ' + msg + ' (стр. ' + line + ')';
-    };
-
     var appStarted = false;
     var video = document.getElementById('camVideo');
     var glCanvas = document.getElementById('glCanvas');
     var handCanvas = document.getElementById('handCanvas');
-    var handCtx = handCanvas.getContext('2d', { willReadFrequently: true });
+    var handCtx = handCanvas.getContext('2d');
 
     var sensorState = {
       unwrappedAlpha: 0,
@@ -243,25 +244,22 @@
       requestAnimationFrame(renderLoop);
     }
 
-    document.addEventListener('touchstart', function() {
-      if (!appStarted) startApp();
-    }, true);
-    document.addEventListener('click', function() {
-      if (!appStarted) startApp();
-    }, true);
+    document.getElementById('startScreen').onclick = startApp;
+    document.getElementById('startBtn').onclick = startApp;
+    document.getElementById('recenterBtn').onclick = recenterMenu;
 
-    function navigateWeb() {
+    document.getElementById('webGoBtn').onclick = function() {
       var val = document.getElementById('webUrlInput').value.trim();
       if (!val) return;
       if (val.indexOf('http://') !== 0 && val.indexOf('https://') !== 0) val = 'https://' + val;
       document.getElementById('webUrlInput').value = val;
       document.getElementById('webFrame').src = val;
-    }
+    };
 
-    function closeWebModal() {
+    document.getElementById('webCloseBtn').onclick = function() {
       document.getElementById('webModal').style.display = 'none';
       document.getElementById('webFrame').src = 'about:blank';
-    }
+    };
 
     var uiCanvas = document.createElement('canvas');
     uiCanvas.width = 1024;
@@ -550,9 +548,7 @@
 
     function initWebGL() {
       gl = glCanvas.getContext('webgl', { alpha: true, antialias: true });
-      resizeC
+      resizeCanvas();
+      window.addEventListener('resize', resizeCanvas);
 
-      </script>
-</body>
-</html>
-
+      var vsSource = "attribute vec3 
