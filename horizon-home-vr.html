@@ -70,22 +70,22 @@ light.position.set(0, 3.4, 0);
 scene.add(light);
 
 /* ================= КРИСТАЛЛЫ ================= */
-const crystals = [];
-const crystalGeo = new THREE.OctahedronGeometry(0.22, 0);
-for(let i=0;i<8;i++){
-  const mat = new THREE.MeshStandardMaterial({color:0x75f4ff, emissive:0x0077ff, roughness:0.2, metalness:0.4});
-  const c = new THREE.Mesh(crystalGeo, mat);
-  const a = (i/8)*Math.PI*2;
-  c.position.set(Math.sin(a)*2.7, 1.55 + Math.sin(i*1.7)*0.3, -Math.cos(a)*2.7);
-  c.userData = {baseY:c.position.y, taken:false};
-  scene.add(c); crystals.push(c);
+const  crystals = [ ] ;
+const  crystalGeo = new  THREE.OctahedronGeometry ( 0.22 , 0 ) ;​​
+for ( let  i = 0 ; i < 8 ; i ++ ) {
+  const  mat = new  THREE.MeshStandardMaterial ( { color : 0x75f4ff , emissive : 0x0077ff , roughness : 0.2 , metalness : 0.4 } ) ;​​
+  const  c = new  THREE.Mesh ( crystalGeo , mat ) ;​​
+  const  a = ( i / 8 ) * Math . PI * 2 ;
+  c.position.set ( Math.sin ( a ) * 2.7 , 1.55 + Math.sin ( i * 1.7 ) * 0.3 , -Math.cos ( a ) * 2.7 ) ;​​​​​​​​​​
+  в . пользовательские данные = { baseY : c . позиция . y , принято : ложь } ;
+  scene.add ( c ) ; crystals.push ( c ) ;​​​​
 }
 
-/* ================= УТИЛИТА ================= */
-function rRectCtx(c,x,y,w,h,r){
-  r = Math.min(r, w/2, h/2);
-  c.beginPath();
-  c.moveTo(x+r,y);
+/* ================= УТИЛИТА ================ */
+function  rRectCtx ( c , x , y , w , h , r ) {
+  r = Math.min ( r , w / 2 , h / 2 ) ;​​
+  c.beginPath ( ) ;​​
+  c.moveTo ( x + r , y ) ;​​
   c.arcTo(x+w,y,x+w,y+h,r);
   c.arcTo(x+w,y+h,x,y+h,r);
   c.arcTo(x,y+h,x,y,r);
@@ -94,7 +94,7 @@ function rRectCtx(c,x,y,w,h,r){
 }
 
 /* ================= СОСТОЯНИЕ ================= */
-const menuState = {
+
   tab: 'settings',
   showBones: true,
   lensScale: 1.0,
@@ -747,7 +747,7 @@ function animate(){
   wasPinch = isPinch;
 
   /* ================= РЕНДЕР СТЕРЕО ================= */
-  stereo.eyeSep = menuState.ipd;
+  stereo.eyeSep = menuState.ipd*3
   stereo.update(camera);
   renderer.setScissorTest(true);
 
