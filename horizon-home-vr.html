@@ -1606,6 +1606,8 @@ function animate(){
   wasPinch = isPinch;
   wasPoint = isPoint;
   wasThumb = isThumb;
+ player.updateMatrixWorld(true);
+camera.updateMatrixWorld(true);
 
   /* ============ СТЕРЕО РЕНДЕР ============ */
   stereo.eyeSep = menuState.ipd * 3;
